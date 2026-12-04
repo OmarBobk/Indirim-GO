@@ -6,7 +6,7 @@ Central map for **karman.store** knowledge. Use this vault with [[Ask → Plan �
 
 | File | Purpose |
 |------|---------|
-| `SYSTEM_CONTEXT_CORE_v1.md` | Invariants, stack, routes, primary source files |
+| `SYSTEM_CONTEXT_CORE_v1.md` | Invariants, stack, routes, primary source files (refreshed 2026-10-02 from the codebase) |
 | `Docs/PROJECT_STRUCTURE.md` | Full project map |
 | `.cursor/rules/laravel-boost.mdc` | Stack versions + conventions (auto-loaded in Cursor) |
 | `Docs/CHATGPT_PROJECT_PROMPT.md` | ChatGPT Project instructions (copy-paste) |
@@ -19,6 +19,7 @@ Central map for **karman.store** knowledge. Use this vault with [[Ask → Plan �
 - [[Fulfillments & Automation]] — supplier worker, retries, delivered payload
 - [[Refunds & Settlements]] — refund requests, commission payouts
 - [[Customer Activity]] — unified activity feed (in progress)
+- [[Desktop Account Menu]] — desktop user menu: Account, Orders, Wallet, Profile in one click
 
 ## Workflow
 

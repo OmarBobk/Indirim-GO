@@ -99,24 +99,54 @@
                                 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-900"
                                 aria-label="{{ __('main.account_menu') }}"
                             />
-                            <flux:navmenu class="min-w-48 rounded-xl border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+                            <flux:navmenu class="min-w-56 rounded-xl border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900" data-test="desktop-account-menu">
                                 @auth
-                                    <flux:navmenu.item
-                                        icon="user"
-                                        href="{{ route('account') }}"
-                                        wire:navigate
-                                        class="rounded-lg !text-zinc-700 hover:!bg-zinc-100 focus-visible:!bg-zinc-100 dark:!text-zinc-200 dark:hover:!bg-zinc-800 dark:focus-visible:!bg-zinc-800"
-                                        data-test="desktop-account-hub"
-                                    >
-                                        {{ __('main.account') }}
-                                    </flux:navmenu.item>
+                                    @php
+                                        $desktopAccountMenu = \App\Support\StorefrontShell::desktopAccountMenu();
+                                        $desktopAccountPrimaryClass = 'rounded-lg !text-zinc-800 hover:!bg-zinc-100 focus-visible:!bg-zinc-100 dark:!text-zinc-100 dark:hover:!bg-zinc-800 dark:focus-visible:!bg-zinc-800';
+                                        $desktopAccountSecondaryClass = 'rounded-lg !font-normal !text-zinc-500 hover:!bg-zinc-100 hover:!text-zinc-800 focus-visible:!bg-zinc-100 dark:!text-zinc-400 dark:hover:!bg-zinc-800 dark:hover:!text-zinc-100 dark:focus-visible:!bg-zinc-800';
+                                    @endphp
+                                    @foreach ($desktopAccountMenu['primary'] as $menuItem)
+                                        @php
+                                            $desktopAccountItemClass = $desktopAccountPrimaryClass
+                                                .($menuItem['key'] === 'account' ? ' !font-semibold' : '')
+                                                .($menuItem['active'] ? ' !bg-zinc-100 dark:!bg-zinc-800' : '');
+                                        @endphp
+                                        <flux:navmenu.item
+                                            icon="{{ $menuItem['icon'] }}"
+                                            href="{{ $menuItem['href'] }}"
+                                            wire:navigate
+                                            class="{{ $desktopAccountItemClass }}"
+                                            :aria-current="$menuItem['active'] ? 'page' : null"
+                                            data-test="desktop-account-link-{{ $menuItem['key'] }}"
+                                        >
+                                            {{ $menuItem['label'] }}
+                                        </flux:navmenu.item>
+                                    @endforeach
+                                    <flux:navmenu.separator />
+                                    @foreach ($desktopAccountMenu['secondary'] as $menuItem)
+                                        @php
+                                            $desktopAccountItemClass = $desktopAccountSecondaryClass
+                                                .($menuItem['active'] ? ' !bg-zinc-100 dark:!bg-zinc-800' : '');
+                                        @endphp
+                                        <flux:navmenu.item
+                                            icon="{{ $menuItem['icon'] }}"
+                                            href="{{ $menuItem['href'] }}"
+                                            wire:navigate
+                                            class="{{ $desktopAccountItemClass }}"
+                                            :aria-current="$menuItem['active'] ? 'page' : null"
+                                            data-test="desktop-account-link-{{ $menuItem['key'] }}"
+                                        >
+                                            {{ $menuItem['label'] }}
+                                        </flux:navmenu.item>
+                                    @endforeach
                                     <form method="POST" action="{{ route('logout') }}" class="w-full">
                                         @csrf
                                         <flux:menu.item
                                             as="button"
                                             type="submit"
                                             icon="{{ $isRtl ? 'arrow-left-start-on-rectangle' : 'arrow-right-start-on-rectangle' }}"
-                                            class="rounded-lg !text-zinc-700 hover:!bg-zinc-100 focus-visible:!bg-zinc-100 dark:!text-zinc-200 dark:hover:!bg-zinc-800 dark:focus-visible:!bg-zinc-800"
+                                            class="rounded-lg !font-normal !text-zinc-500 hover:!bg-zinc-100 focus-visible:!bg-zinc-100 dark:!text-zinc-400 dark:hover:!bg-zinc-800 dark:focus-visible:!bg-zinc-800"
                                             data-test="logout-button"
                                         >
                                             {{ __('main.logout') }}

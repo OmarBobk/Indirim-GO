@@ -1,8 +1,10 @@
 # karman.store — AI Feature Delivery Context
 
-Use this as the primary prompt context for AI tools that will plan or implement new features.
+Primary prompt context for Claude, Cursor, and other agents that plan or implement work in this repo. Refreshed from the codebase on **2026-10-02**. When this file and older notes disagree, trust the code and the files named here.
 
-**Obsidian vault (`Vault/`):** feature briefs, domain notes, and the Ask → Plan → Agent pipeline. Start at `Vault/İndirimGo Index.md` when present (legacy `Vault/Karman Index.md` otherwise). ChatGPT Project setup: `Docs/CHATGPT_PROJECT_PROMPT.md`.
+**Obsidian vault (`Vault/`):** feature briefs, domain notes, and the Ask → Plan → Agent pipeline. Start at `Vault/Karman Index.md` (legacy title; `Vault/İndirimGo Index.md` if present). ChatGPT setup: `Docs/CHATGPT_PROJECT_PROMPT.md`. Layout companion: `Docs/PROJECT_STRUCTURE.md` (July 2026 map — verify routes against `routes/web.php`). Permission companion: `database/seeders/RolesAndPermissionsSeeder.php` + `config/permission.php` (`Docs/roles.md` lags and omits clawback permissions).
+
+**Flutter** is a separate repo. This repository is the Laravel app, the mobile HTTP contract, and the Node automation worker.
 
 ---
 
@@ -16,12 +18,12 @@ Use this as the primary prompt context for AI tools that will plan or implement 
 - **Financial realtime (M6.7):** workflow Actions emit after-commit allowlisted reason sets through `CustomerFinancialBroadcaster`; `WalletLedger` stays broadcast-unaware; payloads contain no financial values/record IDs; clients reconcile server truth.
 - **Mobile auth:** customer-only `/api/v1` requires real Sanctum bearer PATs (web-session fallback rejected) with `mobile:access`, explicit 30-day expiry, no refresh token, and Fortify-backed 2FA challenges. Contract: `docs/api/v1/openapi.yaml`.
 - **Mobile catalog (M2.1–M2.3, closed):** authenticated read endpoints `GET /api/v1/catalog/home`, `GET /api/v1/packages`, `GET /api/v1/packages/{id}` under `mobile-catalog` throttle. Package detail includes sanitized `requirements` (M3.1 additive). Final customer prices are server-calculated USD decimal strings plus trusted `FrontendMoney` display; Flutter must never compute authoritative prices. No shared public cache for priced responses. Flutter M2.2 discovery UI is on mobile `main`; local emulator base URL remains `http://10.0.2.2:8000/api/v1`.
-- **Mobile purchase (M3.1–M3.3, closed):** single-line wallet checkout under `/api/v1` — `GET /wallet/summary`, `POST /checkout/quote`, `POST /checkout` (+ `Idempotency-Key`), `GET /checkout/status`, `GET /orders/{order_number}`. Quotes are informational with signed fingerprints; checkout revalidates via `CheckoutFromPayload`. When `prices_visible=false`, quote/checkout return `409 purchasing_unavailable` without ending the session. No multi-line/server cart. OpenAPI version **1.2.0**. Laravel M3.1 accepted on `staging` (PR #44); Flutter M3.2 accepted on mobile `main`; M3.3 local Android walkthrough accepted. **Mobile M3 closed.** Mobile order history/search continues on staging (M4.5.x). See `Vault/Features/Mobile M3.0 — Purchasing Architecture.md`.
+- **Mobile purchase + orders (this repo):** single-line wallet checkout under `/api/v1` — `GET /wallet/summary`, `POST /checkout/quote`, `POST /checkout` (+ `Idempotency-Key`), `GET /checkout/status`, `GET /orders`, `GET /orders/{order_number}`. Quotes are informational with signed fingerprints; checkout revalidates via `CheckoutFromPayload`. When `prices_visible=false`, quote/checkout return `409 purchasing_unavailable` without ending the session. No multi-line/server cart. `GET /orders` accepts optional `q` and `customer_state` (`needs_attention|in_progress|delivered|refunded`). OpenAPI **1.4.0** at `docs/api/v1/openapi.yaml`. Config: `config/mobile_api.php`. See `Vault/Features/Mobile M3.0 — Purchasing Architecture.md` and `Vault/Features/Mobile M4.5.1 — Laravel Order Search.md`.
 - **Optional realtime isolation:** authentication, fulfillment, and other authoritative flows must not fail when optional Reverb/Pusher publication fails. Use after-commit safe broadcasters (`ActivityLogBroadcaster`, `FulfillmentListBroadcaster`, `AdminOpsBroadcaster`, `BroadcastAutomationRunChanged`); durable state remains.
 - **Agent rules:** follow `.cursor/rules/laravel-boost.mdc` for stack versions, conventions, and karman.store financial guardrails.
 - **Track B (M7):** commission clawbacks M7.0–M7.2.4 are ancestral on `local/track-c1` / integrated release trees (routes `/admin/commission-clawbacks*`). Feature brief: `Vault/Features/M7 — Financial Risk and Admin Operations.md`. Permissions: `Docs/roles.md`.
 - **Track C / C1:** **Production release complete** (2026-09-10) on `local/track-c1` @ `ecb3683` (+ staging FF). Worker `2026-09-09-c1.4b-artifact-privacy`; probe healthy; circuits enabled. Do not invent `wasim-ui-v2`. Canonical: `Vault/Features/C1 — Automation Reliability and Supplier UI Resilience.md`. Runbook: `Docs/AUTOMATION_OPERATIONS_RUNBOOK.md`.
-- **Mobile:** M3 purchase closed; staging mobile order history/search (incl. #50) integrated into the C1 release tree. Contract: `docs/api/v1/openapi.yaml`.
+- **Mobile:** customer API in this repo is OpenAPI **1.4.0** (auth, catalog, purchase, owned order list/search/detail). Flutter UI lives outside this repo.
 
 ---
 
@@ -36,20 +38,25 @@ Use this as the primary prompt context for AI tools that will plan or implement 
 
 ## 2. Stack baseline
 
-- **PHP/Laravel:** PHP 8.4.x, Laravel 12, Livewire 4.
+- **PHP/Laravel:** PHP 8.4.x, Laravel 12, Livewire 4, Sanctum 4 (mobile PATs only).
 - **Frontend:** Blade + Alpine + **Tailwind CSS 4.1** + Flux **FREE** components only (no Pro).
 - **Flux overrides:** published views under `resources/views/flux/` (including modal); project CSS in `resources/css/app.css` (e.g. `.admin-themed-modal`).
-- **Auth/ACL:** Laravel Fortify + Spatie permissions/roles.
-- **AI/MCP:** `laravel/ai` (Ops Assistant agent) + `laravel/mcp` (`POST /mcp/ops-assistant`).
-- **Realtime:** Reverb + Echo/Pusher protocol.
-- **Testing/style:** Pest + PHPUnit, Pint.
-- **PWA:** `erag/laravel-pwa` with permission-aware install button.
+- **Auth/ACL:** Laravel Fortify + Spatie permissions/roles. Username is the login key (`lowercase_usernames`).
+- **Installed app packages (composer.json):** `laravel/ai`, `laravel/fortify`, `laravel/reverb`, `laravel/sanctum`, `livewire/flux`, `livewire/livewire`, `erag/laravel-pwa`, `maatwebsite/excel` (user export), `masmerise/livewire-toaster`, `power-components/livewire-powergrid`, `spatie/laravel-activitylog`, `spatie/laravel-backup`, `spatie/laravel-data`, `spatie/laravel-permission`. Dev: Boost, Pint, Pest, Telescope, Sail, Debugbar.
+- **Not in this repo:** Browsershot, GA4 analytics, a Flutter app. Do not add packages unless Omar asks.
+- **AI/MCP:** `laravel/ai` (Ops Assistant) + MCP route `POST /mcp/ops-assistant` when the MCP facade exists (`routes/ai.php`, loaded from `bootstrap/app.php`).
+- **Realtime:** Reverb + Echo. Push: Firebase FCM (`FirebasePushService`, `config/firebase.php`).
+- **Testing/style:** Pest + PHPUnit, Pint (`vendor/bin/pint --dirty` before finishing PHP edits).
+- **PWA:** `erag/laravel-pwa`; install button gated by `install_pwa_app`.
+- **Local dev:** `composer run dev` runs `php artisan serve`, queue listen, and Vite together. Health check: `GET /up`.
 
 ---
 
 ## 3. Architecture map (where to implement changes)
 
-- **Routes:** `routes/web.php`, `routes/automation.php`, `routes/channels.php`, `routes/console.php`.
+- **Routes:** `routes/web.php`, `routes/api.php`, `routes/settings.php`, `routes/automation.php`, `routes/ai.php`, `routes/channels.php`, `routes/console.php`. Wired in `bootstrap/app.php` (no HTTP Kernel).
+- **Livewire pages:** single-file components `resources/views/pages/**/⚡*.blade.php`, registered with `Route::livewire('/path', 'pages::…')`. Class-based widgets stay in `app/Livewire/`. Layouts: `layouts::frontend` / backend sidebar layout.
+- **Catalog shape:** `Category` → `Package` → `Product`. Products are `fixed` or `custom` amount (`ProductAmountMode`). Customer price is server-side (`CustomerPriceService`, `PriceCalculator`, `app/Domain/Pricing/*`, pricing rules, per-user overrides). `WebsiteSetting.prices_visible` hides storefront/mobile prices; it does not rewrite historical order money.
 - **Domain actions:** `app/Actions/*` (Orders, Fulfillments, Topups, Refunds, Pricing, Users, Commissions, Packages, SupplierPrices, Dashboard, …).
 - **Pricing domain:** `app/Domain/Pricing/PricingEngine.php`, `CustomAmountValidator.php`, `PriceQuoteDTO.php`.
 - **Registration security domain:** `app/Domain/Security/*` (Turnstile, honeypot, registration rate limits) — public self-register only.
@@ -65,15 +72,16 @@ Use this as the primary prompt context for AI tools that will plan or implement 
 ## 4. Critical invariants (do not break)
 
 1. Every wallet balance mutation corresponds to one posted wallet transaction and one financial system event.
-2. Never derive balances from `system_events`.
-3. Payment/refund/topup/settlement writes are done inside DB transactions with row locks.
-4. Idempotency on money paths is mandatory (`purchase:order:{id}`, `refund:*`, `settlement:{id}`).
+2. Never derive balances from `system_events` or Activity. Posted money uses `LedgerMoney` (BCMath scale 2).
+3. Payment/refund/topup/settlement/clawback writes run inside DB transactions with row locks.
+4. Idempotency on money paths is mandatory (`purchase:order:{id}`, `refund:*`, `settlement:{id}`, `commission_credit:{commission_id}`). Mobile checkout stores only a hash of `Idempotency-Key` (72-hour retention, `mobile_checkout_attempts`).
 5. Notification/realtime emissions happen after commit (`DB::afterCommit`).
 6. Custom-amount lines remain quantity-1 semantic lines with `requested_amount`.
 7. Pricing-rule coverage must include computed custom-amount entry totals.
-8. Backend visibility must remain permission-based (no role-only shortcuts).
+8. Backend visibility must remain permission-based (no role-only shortcuts). Missing backend permission returns **404**, not 403.
 9. Commission payouts are wallet credits (`commission_credit`) and must be idempotent by `commission_credit:{commission_id}`.
-10. Customer wallet balance **may be negative** under an Active credit facility; spend checks use `WalletSpendPolicy` / `availableToSpend()`, not raw `balance >= total`. Platform wallets never overdraft.
+10. Customer wallet balance **may be negative** under an Active credit facility; spend checks use `WalletSpendPolicy` / `availableToSpend()`, not raw `balance >= total`. Platform wallets never overdraft. Salesperson clawback debt is a separate floor (`allowClawbackDebt` on `commission_reversal` only) and must not reuse the customer credit facility.
+11. **Not every posted write goes through `WalletLedger`.** Ledger posts: wallet adjustments, profit settlements, commission reversals, clawback waivers, reversal corrections. Direct balance mutation still used by: `PayOrderWithWallet` (purchase debit), `ApproveTopupRequest`, `ApproveRefundRequest`, `CreatePayoutBatch` (commission credit). Do not “migrate” a path onto the ledger unless that is the task.
 
 ---
 
@@ -82,18 +90,20 @@ Use this as the primary prompt context for AI tools that will plan or implement 
 - **Fortify config reality:** `username` auth key, `lowercase_usernames=true`, `home='/'`, registration currently enabled in features array.
 - **Public registration security (self-register only):** `App\Http\Controllers\Auth\RegisteredUserController` runs `GuardRegistrationAttempt` before `CreateNewUser`. Controls: honeypot (`config('security.registration.honeypot_field')`), IP/email rate limits (`config/security.php` / `REGISTRATION_*` env), Cloudflare Turnstile (`config('services.turnstile')` / `TURNSTILE_*`). Local: set `TURNSTILE_ENABLED=false`. Admin/salesperson-created users bypass these guards.
 - **Backend gate:** `EnsureBackendAccess` checks `config('permission.backend_permissions')` and returns 404 when blocked.
-- **Backend permissions list:** `view_dashboard`, `manage_users`, `manage_sections`, `manage_products`, `manage_topups`, `adjust_wallets`, `manage_wallet_credit`, `view_referrals`, `create_orders`, `edit_orders`, `delete_orders`, `view_orders`, `view_fulfillments`, `manage_fulfillments`, `view_refunds`, `process_refunds`, `view_activities`, `manage_settlements`, `manage_bugs`, `update_product_prices`.
-- **Important nuance:** `manage_user_prices` exists for per-user price overrides but is not itself a backend-entry permission.
+- **Session gate:** `EnsureAccountCanUseSession` logs the user out when the account is blocked or deactivated after login.
+- **Backend-entry permissions** (`config/permission.php` `backend_permissions` — need at least one): `view_dashboard`, `manage_users`, `manage_sections`, `manage_products`, `manage_topups`, `adjust_wallets`, `manage_wallet_credit`, `view_referrals`, `create_orders`, `edit_orders`, `delete_orders`, `view_orders`, `view_fulfillments`, `manage_fulfillments`, `view_refunds`, `process_refunds`, `view_activities`, `manage_settlements`, `view_commission_clawbacks`, `process_commission_clawbacks`, `waive_commission_clawbacks`, `manage_commission_clawback_disputes`, `correct_commission_clawbacks`, `view_historical_commission_exposure`, `manage_bugs`, `update_product_prices`.
+- **Seeded but not backend-entry:** `manage_user_prices` (per-user price overrides), `manage_loyalty_tiers`, `manage_referred_users` (salesperson `/salesperson/users` — route `can:` still applies), `customer_profile`, `install_pwa_app`.
+- **Seeded role defaults** (`RolesAndPermissionsSeeder`): admin = all; salesperson = `view_referrals`, `manage_referred_users`, `view_orders`, `create_orders`, `edit_orders`; supervisor = `view_dashboard`, `view_referrals`, `view_orders`, `create_orders`; customer = `customer_profile`. Ops pages are extra permission grants, not implied by the supervisor role name.
 - **Roles:** admin, supervisor, salesperson, customer.
 
 ---
 
 ## 6. Role-based feature surface
 
-- **Customer:** browse catalog, cart, buy-now/custom amount, wallet + topups (balance may be negative when credit facility is active), orders/details, loyalty, referral link page when allowed by `view_referrals`, notifications, locale switch.
-- **Supervisor/operations:** fulfillment queues and claim workflow, refunds, topups, customer funds, settlements, bugs inbox; credit facility ops when granted `manage_wallet_credit`.
-- **Salesperson:** `view_referrals` dashboard, referral link, referral-driven order/commission analytics, eligible payout visibility.
-- **Admin:** all ops pages + system events + user management + commissions management + website settings + **credit facility** (`/credit-facility`, `can:manage_wallet_credit`) + **fulfillment automation admin** (`/admin/automation`) + **Ops Assistant** (`/admin/assistant`, read-only AI lookups) + **Wasim price drift** (`/price-drift`, `can:update_product_prices`).
+- **Customer:** browse catalog, cart, buy-now/custom amount, wallet (balance may be negative when credit facility is Active), orders/details, loyalty, Activity, locale switch. Referral link only with `view_referrals`.
+- **Supervisor/operations:** fulfillment queues and claim workflow, refunds, topups, customer funds, settlements, bugs inbox; credit facility when granted `manage_wallet_credit`; clawback inbox when granted the matching clawback permissions.
+- **Salesperson:** `/salesperson-dashboard` and `/referral-link` (`view_referrals`); referred-user list `/salesperson/users` (`manage_referred_users`); earnings at `/wallet/earnings` when that route is registered.
+- **Admin:** ops pages + system events + user management (including Excel export) + commissions + payout requests + commission clawbacks + website settings + **credit facility** + **fulfillment automation** (`/admin/automation`, `admin` middleware) + **Ops Assistant** (`/admin/assistant`) + **Wasim price drift** (`/price-drift`, `update_product_prices`).
 
 ---
 
@@ -115,7 +125,8 @@ Use this as the primary prompt context for AI tools that will plan or implement 
 ## 8. Financial core (wallet, topup, refund, settlement, credit facility)
 
 - **Wallet ledger:** posted tx sum mirrors stored balance; reconcile command validates and fixes drift.
-- **Transaction types:** topup, purchase, refund, adjustment, settlement, **commission_credit**.
+- **Transaction types** (`WalletTransactionType`): `topup`, `purchase`, `refund`, `adjustment`, `settlement`, `commission_credit`, `commission_reversal`, `commission_clawback_waiver`, `commission_reversal_correction`.
+- **Public refs:** wallet tx `WTX-*`, topup request `TUP-*`, clawback `CLB-*`, clawback decision `CLD-*`, orders `ORD-*` (`order_number`). Generators live in `app/Support/*PublicRef.php`.
 - **Topup creation:** `CreateTopupRequestAction` atomically creates topup request + pending wallet tx.
 - **Topup conversion behavior:** TRY-entered topups are converted to USD ledger values using configured rate.
 - **Topup proof UI behavior:** wallet page gates file requirement with `attachProof`; proof optional when disabled.
@@ -133,11 +144,20 @@ Use this as the primary prompt context for AI tools that will plan or implement 
   - `credit_status` — nullable `Active`/`Suspended` when granted; **must be `null` when not granted**
 - **Invalid combos forbidden:** disabled ⇒ `credit_status` null; enabled ⇒ `Active`|`Suspended` only. Do **not** consolidate `credit_enabled` into status.
 - **Wallet helpers:** `effectiveCreditLimit()`, `minimumAllowedBalance()`, `availableToSpend()`, `availableCredit()`, `outstandingDebt()`, `isOverdrawn()`. Effective limit requires customer type + `credit_enabled` + status `Active` (Suspended / disabled / platform ⇒ `0.00`).
-- **Spend gate:** `WalletSpendPolicy` + `WalletSpendDecision` + `WalletSpendFailureReason` + `WalletSpendDeniedException`. `PayOrderWithWallet` calls the policy after wallet lock (`assertCanDebit` vs `availableToSpend`). Purchase path still posts via direct balance decrement + `WalletTransaction` — **not** migrated onto `WalletLedger` yet. `WalletLedger` still rejects debits that would go below zero (no overdraft floor in ledger for this milestone).
+- **Spend gate:** `WalletSpendPolicy` + `WalletSpendDecision` + `WalletSpendFailureReason` + `WalletSpendDeniedException`. `PayOrderWithWallet` calls the policy after wallet lock (`assertCanDebit` vs `availableToSpend`), then posts with a direct balance decrement + `WalletTransaction` (not `WalletLedger`).
+- **`WalletLedger` floor:** debits use `Wallet::minimumAllowedBalance()` after lock (Active credit facility can be below zero). Callers cannot forge a lower floor unless `allowClawbackDebt` is set. That flag is only for `postCommissionReversal`. Generic adjustments must not forgive clawback debt.
 - **Admin UI:** `/credit-facility` (`can:manage_wallet_credit`) — ops list with filters (relevant/granted/active/suspended/overdrawn/not_granted), review-before-save confirm, `UpdateCreditFacility` action. Limit cannot be set below outstanding debt. Audit: activity + system event `wallet.credit_facility.updated` with `previous_*` / `new_*` props (limit, terms, enabled, status).
 - **Customer UX:** `CustomerWalletDisplay` — stacked header balance (green positive / red debt), Limit/Available secondary when facility Active; mobile header chip surfaces limit/available without opening wallet. Wallet timeline humanized via `CustomerSystemEventPresenter` when timeline `audience="customer"`.
 - **Config:** `billing.wallet_credit_limit_max`, `billing.wallet_payment_terms_days` (`config/billing.php`).
-- **Out of scope (still true):** debt forgiveness / write-off; migrating purchase debits onto `WalletLedger`.
+- **Out of scope unless the task says so:** debt forgiveness / write-off; migrating purchase, topup, refund, or commission-credit posts onto `WalletLedger`.
+
+### Customer Financial Centre (M6)
+
+Overview, posted ledger, top-up workflow, refund workflow, salesperson earnings, and invalidation-only realtime. Canonical note: `Vault/Features/Customer Financial Centre.md` and `Vault/Domains/Wallet & Ledger.md`.
+
+- **Intended routes:** `/wallet`, `/wallet/transactions`, `/wallet/transactions/{WTX-*}`, `/wallet/topups`, `/wallet/topups/{TUP-*}`, `/wallet/topup`, `/wallet/refunds`, `/wallet/refunds/{WTX-*}`, `/wallet/earnings` (`can:view_referrals`).
+- **Route gap (code as of 2026-10-02):** the Livewire pages exist under `resources/views/pages/frontend/⚡wallet-*.blade.php`, and presenters/tests call `wallet.transactions.*`, `wallet.topups.*`, `wallet.refunds.*`, `wallet.earnings.index`. `routes/web.php` currently registers only `/wallet` and `/wallet/topup`. Do not treat the other paths as live until they are registered again.
+- **Realtime:** `CustomerFinancialBroadcaster` after commit. Reasons: `TransactionPosted`, `BalanceChanged` (repair only), `CreditFacilityChanged`, `TopupStateChanged`, `RefundStateChanged`, `CommissionStateChanged`, `PayoutRequestStateChanged`. Payload has no amounts or record ids. Client: `resources/js/customer-financial-invalidation.js`. `WalletLedger` does not broadcast.
 
 ---
 
@@ -189,14 +209,16 @@ Use this as the primary prompt context for AI tools that will plan or implement 
 - **Failure interaction:** refund approval marks related pending commissions as failed.
 - **Payout flow:** admins use `CreatePayoutBatch` through `/admin/commissions` (`can:manage_settlements`) to credit eligible completed/aged commissions to salesperson wallets. It creates `payout_batches`, posts `commission_credit` wallet transactions, records `wallet.commission.credited`, marks commissions `credited`, and notifies recipients after commit.
 - **Eligibility:** commission must be pending, not already batched/credited, order paid older than `WebsiteSetting::getCommissionPayoutWaitDays()`, and related fulfillment(s) completed; payout total must meet `WebsiteSetting::getCommissionPayoutMinAmount()` unless explicitly bypassed for a single admin credit.
-- **Salesperson dashboard:** `/salesperson-dashboard` (`can:view_referrals`) uses `SalespersonDashboardService` + `resources/views/components/dashboard/*` for KPI hero charts, payout card, leaderboard, orders table, and earnings history. Frontend `/referral-link` also requires `can:view_referrals`.
+- **Salesperson dashboard:** `/salesperson-dashboard` (`can:view_referrals`) uses `SalespersonDashboardService` + `resources/views/components/dashboard/*`. Frontend `/referral-link` also requires `can:view_referrals`. Referred customers: `/salesperson/users` (`manage_referred_users`).
+- **Payout requests:** salesperson request via `RequestSalespersonPayout`; admin queue `/admin/payout-requests` (`can:manage_settlements`). Blocked while clawback debt remains.
+- **Clawbacks (M7, shipped):** late refund of a credited commission creates a `CommissionClawback` obligation (`CLB-*`). `ProcessCommissionClawback` posts `commission_reversal` through `WalletLedger::postCommissionReversal` (salesperson wallet may go negative; customer credit facility is not reused). Admin inbox `/admin/commission-clawbacks` and `{CLB-*}` (`view_commission_clawbacks`). Retry does not post money. Waiver (`waive_commission_clawbacks`): unposted full → status `waived` with no wallet tx; posted full/partial → credit `commission_clawback_waiver`. Disputes pause unposted processing (`manage_commission_clawback_disputes`). Corrections credit `commission_reversal_correction` (`correct_commission_clawbacks`) under a shared cap with waivers. Historical exposure `/admin/commission-clawbacks/historical-exposure` is read-only (`view_historical_commission_exposure`) and must not create clawbacks or wallet posts. Stale sweep: `commission-clawbacks:sweep-stale`. Canonical: `Vault/Features/M7 — Financial Risk and Admin Operations.md`.
 
 ---
 
 ## 11. Realtime, notifications, Activity, and bugs
 
 - **User private channel:** `private-App.Models.User.{id}` (notifications + `CustomerActivityInvalidated`).
-- **Admin channels:** fulfillments, topups, activities, system-events, bugs, **`admin.automation`** (automation run inbox).
+- **Admin channels:** `admin.fulfillments`, `admin.topups`, `admin.activities`, `admin.system-events`, `admin.bugs`, `admin.automation`, **`admin.ops-dashboard`** (`view_dashboard`). Channel auth is in `routes/channels.php`. Some admin channels still check `hasRole('admin')` (topups, activities, system-events, automation); fulfillments and bugs check permissions. Do not widen a role check into a permission check without an explicit task.
 - **Customer notifications = delivery + authoritative unread truth** (`notifications` table / `unreadNotifications()`).
 - **Customer Activity = projection only** (not financial/ops truth). Canonical route `/activity` (`activity.index`); `/notifications` is a compatibility alias to the same Livewire page.
 - **Read model:** `GetCustomerActivity` orchestrates `NotificationActivityReader` + `TopupActionRequiredReader` + `RefundActionRequiredReader` + `OrderActionRequiredReader` → `CustomerActivityMerger` → DTOs → `CustomerActivityPresenter` (typed destinations; never trust stored notification URLs).
@@ -233,7 +255,7 @@ Use this as the primary prompt context for AI tools that will plan or implement 
 
 ## 13. AI-safe implementation checklist
 
-- Read first: `routes/web.php`, `routes/automation.php`, target Action class, relevant Policy, and related tests before editing.
+- Read first: `routes/web.php` or `routes/api.php`, the target Action, relevant Policy, and a nearby Pest test before editing.
 - Preserve invariants in sections 4 and 8 for any money/order/fulfillment change.
 - For pricing changes, verify both fixed and custom-amount paths.
 - For permission changes, verify route middleware + policy + UI gating together.
@@ -244,72 +266,78 @@ Use this as the primary prompt context for AI tools that will plan or implement 
 
 ---
 
-## 14. Recent architecture milestones (last 30 days)
+## 14. Milestone index
 
-- **2026-03-31 to 2026-04-01:** custom amount pricing hardening and domain pricing layer introduction (`23f0a0d`, `f1306d3`, `dc4c2dd`).
-- **2026-04-01 to 2026-04-02:** service worker/push reliability improvements (`55483be`, `a6958f6`, `f729038`, `76488d8`, `78e5414`).
-- **2026-04-06:** settlement and refund behavior refinements (`f6c8d67`, `cd2831a`).
-- **2026-04-09 to 2026-04-11:** tighter dashboard and price-entry permissions (`3cdb862`, `9b8d8d1`, `5760e1b`).
-- **2026-04-10:** locale preference flow and USD/TRY support (`73d9847`, `fc3cdc3`, `be3ee4c`).
-- **2026-04-24:** topup TRY->USD conversion behavior (`b4b5041`).
-- **2026-04-30:** referral + commissions system launch, commission rate management, and salesperson dashboard display upgrades (`70a5844`, `3ff1205`, `f8df282`).
-- **2026-05-02:** commission payout batching/wallet crediting and `view_sales` -> `view_referrals` permission migration (`f7d0d97`, `10cbfbb`).
-- **2026-05-28 to 2026-06-02:** browser fulfillment automation — worker service, run model, dispatch/sweep commands, HMAC callbacks, admin automation page, package fulfillment toggles, `WebsiteSetting::automation_enabled` kill switch.
-- **2026-06:** Wasim **two-phase** automation (purchase `submitted` → reconcile on supplier orders page); Wasim admin credentials + worker session clear; checkout **`cart_hash`** idempotency limited to pending + short paid window (`CheckoutResult`); **Ops Assistant** admin chat (`/admin/assistant`, sidebar nav, read-only order/wallet/fulfillment lookups).
-- **2026-07:** **Supplier price scans** + `/price-drift` UI, reactive fulfillment price flags, stale-scan sweep; **admin exception counts** (`GetAdminExceptionCounts`) for dashboard/sidebar badges; **`CustomerDeliveredPayload`** for safe customer-facing delivered payload rendering (incl. image URLs); **registration security** — Cloudflare Turnstile + honeypot + registration rate limits (`app/Domain/Security/*`); **wallet credit facility / overdraft** — `credit_enabled` + `credit_limit` + `payment_terms_days` + `credit_status`, `WalletSpendPolicy`, `/credit-facility` (`manage_wallet_credit`), customer header/wallet display + humanized facility timeline events.
-- **2026-07 (M5):** **Customer Activity** — read-model spine + Activity page + action-required domain readers + realtime invalidation (M5.4) + query-budget hardening (M5.4.1). Home Needs attention island was shipped then rolled back (wallet chrome restored on mobile top bar). See `Vault/Features/Customer Activity.md`.
-- **2026-07 (M6):** **Customer Financial Centre** M6.0–M6.8 closed (`WalletLedger`, overview/ledger/topups/refunds/earnings, financial realtime). See `Vault/Features/Customer Financial Centre.md`.
-- **2026-07–08 (Track B):** **M7.0–M7.2.4** commission clawbacks closed and ancestral on Track C release trees. See `Vault/Features/M7 — Financial Risk and Admin Operations.md`.
-- **2026-08 (Mobile M3 closed):** M3.1–M3.3 purchase path closed; staging continues mobile order history/search (M4.5.x). See `Vault/Features/Mobile M3.0 — Purchasing Architecture.md`.
-- **2026-08–09 (Track C / C1):** C1.1–C1.3 + C1.2.1 orders compatibility + C1.4A/B live acceptance; worker `2026-09-09-c1.4b-artifact-privacy`. See `Vault/Features/C1 — Automation Reliability and Supplier UI Resilience.md`.
+Current product truth is §§0–13 and §15. Vault feature notes hold acceptance detail. Commit-by-commit history is in git, not here.
+
+- **Pricing / checkout:** server pricing domain, buy-now quote API, `cart_hash` reuse for `PendingPayment` plus a short paid window (`CheckoutResult`).
+- **Wallet:** credit facility / overdraft, Financial Centre read models (M6), `WalletLedger` for adjustments, settlements, and clawback money. Purchase, topup approval, refund approval, and commission credit still mutate balance directly.
+- **Commissions:** referral cookie, payout batches, salesperson dashboard, M7 clawbacks through historical exposure (`Vault/Features/M7 — Financial Risk and Admin Operations.md`).
+- **Activity:** `/activity` projection + realtime invalidation (`Vault/Features/Customer Activity.md`). Home “needs attention” island is not mounted.
+- **Automation:** Wasim purchase → reconcile, circuits, health probe, price scans, `/admin/automation`, `/price-drift` (`Vault/Features/C1 — Automation Reliability and Supplier UI Resilience.md`).
+- **Mobile API in this repo:** auth + 2FA challenge, catalog, single-line checkout, owned orders with `q` / `customer_state`. Contract 1.4.0.
+- **Ops Assistant:** `/admin/assistant` read-only lookups.
 
 ---
 
 ## 15. Routes quick reference
 
-- **Public:** `/`, `/categories/{category:slug}`, `/cart`, `/contact`, `/404`, `language/{locale}`.
-- **Auth+verified (storefront):** `/profile`, `/wallet`, `/wallet/transactions`, `/wallet/transactions/{public_ref}`, `/wallet/topups`, `/wallet/topups/{public_ref}`, `/wallet/topup`, `/wallet/refunds`, `/wallet/refunds/{public_ref}`, `/wallet/earnings` (`can:view_referrals`), `/loyalty`, `/referral-link`, `/orders`, `/orders/{order_number}`, **`/activity`**, `/topup-proofs/{proof}`, `/bug-attachments/{attachment}`, `POST /api/pricing/buy-now-custom-amount-quote`.
-- **Backend:** `/dashboard`, `/salesperson-dashboard`, `/categories`, `/packages`, `/products`, `/product-entry-prices`, **`/price-drift`**, `/pricing-rules`, `/loyalty-tiers`, `/admin/orders/*`, `/admin/users/*`, `/fulfillments`, `/refunds`, `/topups`, `/customer-funds`, **`/wallet-adjustments`**, **`/credit-facility`**, `/settlements`, `/admin/commissions`, `/admin/payout-requests`, **`/admin/commission-clawbacks`** + **`/historical-exposure`** + `{CLB-*}` (**Track B**), `/admin/notifications`, `/admin/bugs/*`, `/admin/website-settings`, **`/admin/automation`**, **`/admin/assistant`**.
-- **Mobile API (`routes/api.php`):** `/api/v1/auth/*`, `/api/v1/me`, catalog, purchase checkout, orders list/search/status. Contract: `docs/api/v1/openapi.yaml`.
-- **Automation (internal):** `POST /internal/automation/runs/{uuid}/result`, `POST /internal/automation/runs/{uuid}/artifacts`, **`POST /internal/automation/price-scans/{uuid}/result`** (HMAC-signed, CSRF exempt). Worker: `POST /v1/runs`, **`POST /v1/sessions/clear`**, **`POST /v1/price-scans`** (HMAC).
-- **AI/MCP:** `POST /mcp/ops-assistant` (admin MCP server for read-only ops tools).
+- **Public:** `/`, `/categories/{category:slug}`, `/cart`, `/contact`, `/404`, `language/{locale}`, `GET /api/storefront/packages/search`, `GET /up`.
+- **Auth+verified (storefront), registered in `routes/web.php`:** `/account`, `/profile`, `/profile/edit`, `/wallet`, `/wallet/topup`, `/loyalty`, `/referral-link` (`can:view_referrals`), `/orders`, `/orders/{order_number}`, `/activity`, `/notifications` (alias of Activity), `/topup-proofs/{proof}`, `/bug-attachments/{attachment}`, `POST /api/pricing/buy-now-custom-amount-quote`.
+- **Financial Centre pages exist but are not registered in `routes/web.php` today:** transactions, transaction detail, topup list/detail, refunds list/detail, earnings. See §8.
+- **Settings** (`routes/settings.php`): `/settings/profile`, `/settings/password`, `/settings/appearance`, `/settings/two-factor`.
+- **Backend:** `/dashboard`, `/salesperson-dashboard`, `/salesperson/users`, `/salesperson/users/{user}`, `/categories`, `/packages`, `/products`, `/product-entry-prices`, `/price-drift`, `/pricing-rules`, `/loyalty-tiers`, `/admin/orders`, `/admin/orders/{order}`, `/admin/activities`, `/admin/system-events`, `/admin/users`, `/admin/users/export`, `/admin/users/{user}`, `/admin/users/{user}/audit`, `/fulfillments`, `/refunds`, `/topups`, `/customer-funds`, `/wallet-adjustments`, `/credit-facility`, `/settlements`, `/admin/commissions`, `/admin/payout-requests`, `/admin/commission-clawbacks`, `/admin/commission-clawbacks/historical-exposure`, `/admin/commission-clawbacks/{clawback}`, `/admin/notifications`.
+- **Bugs:** `/admin/bugs`, `/admin/bugs/{bug}` (`can:manage_bugs`).
+- **Admin middleware (role, not a permission):** `/admin/website-settings`, `/admin/automation`, `/admin/assistant` (`throttle:20,1`).
+- **Mobile API (`routes/api.php`, prefix `/api/v1`):** `POST auth/login`, `POST auth/two-factor-challenge`, then Sanctum + `mobile:access` + `mobile.account`: `POST auth/logout`, `GET me`, catalog (`catalog/home`, `packages`, `packages/{id}`), purchase reads (`wallet/summary`, `checkout/quote`, `checkout/status`, `orders`, `orders/{order_number}`), `POST checkout`. Locale: `Accept-Language` via `SetApiLocale` (`en`/`ar`).
+- **Automation (internal):** `POST /internal/automation/runs/{uuid}/result|progress|artifacts`, `POST /internal/automation/price-scans/{uuid}/result` (HMAC, CSRF exempt). Admin artifact: `GET /admin/fulfillment-automation/runs/{run}/artifact`. Worker (`automation-worker/`): `POST /v1/runs`, `/v1/sessions/clear`, `/v1/price-scans`, `/v1/suppliers/wasim/probe`.
+- **AI/MCP:** `POST /mcp/ops-assistant`.
+- **Schedule** (`routes/console.php`): `fulfillment:dispatch-automation` (every minute when enabled), stale automation sweep, `loyalty:evaluate` daily, `backup:run|clean|monitor`, artifact prune, `commission-clawbacks:sweep-stale` every five minutes, `mobile-checkout:prune-attempts` hourly, Wasim price scan + stale sweep, Wasim health probe.
 
 ---
 
 ## 16. Primary source files for AI prompts
 
-- `routes/web.php`, `routes/automation.php`, `routes/channels.php`, `routes/console.php`, `routes/ai.php`
-- `config/permission.php`, `config/fortify.php`, `config/referral.php`, **`config/fulfillment_automation.php`** (incl. `price_scan`), **`config/billing.php`**, **`config/security.php`**, `config/services.php` (`turnstile`, `openai`)
-- `app/Actions/Orders/CheckoutFromPayload.php`, **`CheckoutResult.php`**, `CreateOrderFromCartPayload.php`, `PayOrderWithWallet.php`
+- `routes/web.php`, `routes/api.php`, `routes/settings.php`, `routes/automation.php`, `routes/channels.php`, `routes/console.php`, `routes/ai.php`, `bootstrap/app.php`
+- `config/permission.php`, `config/fortify.php`, `config/referral.php`, `config/fulfillment_automation.php`, `config/billing.php`, `config/security.php`, `config/mobile_api.php`, `config/services.php` (`turnstile`, `openai`), `config/loyalty.php`, `config/storefront.php`
+- `database/seeders/RolesAndPermissionsSeeder.php`
+- `docs/api/v1/openapi.yaml` (mobile contract 1.4.0)
+- `app/Actions/Orders/CheckoutFromPayload.php`, `CheckoutResult.php`, `CreateOrderFromCartPayload.php`, `PayOrderWithWallet.php`
+- `app/Actions/MobilePurchase/*`, `app/Actions/MobileOrders/ListMobileOrders.php`, `app/Actions/MobileCatalog/*`, `app/Actions/MobileAuth/*`
 - `app/Actions/Wallets/UpdateCreditFacility.php`, `AdjustWallet.php`
-- `app/Services/WalletSpendPolicy.php`, `WalletLedger.php`
-- `app/Models/Wallet.php` (credit helpers), `app/Enums/CreditFacilityStatus.php`, `WalletSpendFailureReason.php`
-- `app/DTOs/WalletSpendDecision.php`, `app/Exceptions/WalletSpendDeniedException.php`
-- `app/Support/CustomerWalletDisplay.php`, `CustomerSystemEventPresenter.php`
-- `app/Actions/Commissions/CreatePayoutBatch.php`
-- `app/Actions/Refunds/ApproveRefundRequest.php`
-- `app/Actions/Fulfillments/ClaimFulfillment.php`, `CreateFulfillmentsForOrder.php`, **`DispatchFulfillmentAutomationRun.php`**, **`IngestFulfillmentAutomationResult.php`**, **`ScheduleWasimOrderReconcile.php`**, **`RetryFulfillmentAutomation.php`**
+- `app/Services/WalletSpendPolicy.php`, `WalletLedger.php`, `app/Support/LedgerMoney.php`
+- `app/Models/Wallet.php`, `app/Enums/CreditFacilityStatus.php`, `WalletTransactionType.php`, `WalletSpendFailureReason.php`
+- `app/Actions/Financial/*`, `app/Actions/Earnings/GetSalespersonEarnings.php`, `app/Support/CustomerFinancialPresenter.php`, `app/Support/Financial/*`, `app/Support/CustomerFinancialBroadcaster.php`
+- `app/Actions/Commissions/CreatePayoutBatch.php`, `RequestSalespersonPayout.php`, `ProcessCommissionClawback.php`, `WaiveCommissionClawback.php`, `CorrectCommissionClawback.php`, `GetAdminCommissionClawbacks.php`
+- `app/Actions/Refunds/ApproveRefundRequest.php`, `app/Actions/Topups/ApproveTopupRequest.php`, `CreateTopupRequestAction.php`
+- `app/Actions/Fulfillments/ClaimFulfillment.php`, `CreateFulfillmentsForOrder.php`, `DispatchFulfillmentAutomationRun.php`, `IngestFulfillmentAutomationResult.php`, `ScheduleWasimOrderReconcile.php`, `RetryFulfillmentAutomation.php`
 - `app/Actions/Packages/TogglePackageFulfillment.php`, `UpsertPackage.php`
 - `app/Actions/SupplierPrices/*`, `app/Services/SupplierPriceScanService.php`
 - `app/Actions/Dashboard/GetAdminExceptionCounts.php`
 - `app/Actions/AiAssistant/FetchOrderData.php`, `FetchWalletData.php`, `FetchFulfillmentData.php`
 - `app/Actions/Activity/GetCustomerActivity.php`, `app/Support/Activity/*`, `app/Support/CustomerActivityPresenter.php`, `app/Support/CustomerActivityBroadcaster.php`
 - `app/Livewire/CustomerNotificationCoordinator.php`, `app/Livewire/NotificationBellDropdown.php`
-- `resources/js/customer-activity-invalidation.js`, `resources/js/echo.js`
+- `resources/js/customer-activity-invalidation.js`, `resources/js/customer-financial-invalidation.js`, `resources/js/echo.js`
 - `app/Domain/Security/*`, `app/Http/Controllers/Auth/RegisteredUserController.php`
 - `app/Support/CustomerDeliveredPayload.php`
-- `app/Services/FulfillmentAutomationService.php` (incl. **`clearWorkerBrowserSession()`**), `SystemEventService.php`, `OperationalIntelligenceService.php`
+- `app/Services/FulfillmentAutomationService.php`, `SystemEventService.php`, `OperationalIntelligenceService.php`
 - `app/Services/SalespersonDashboardService.php`, `resources/views/components/dashboard/*`
 - `app/Domain/Pricing/*`
-- `app/Ai/Agents/OpsAssistant.php`, `app/Mcp/Servers/OpsAssistantServer.php`, `app/Livewire/Admin/AssistantChat.php`, `app/Livewire/Admin/AutomationMonitor.php`
-- `app/Models/FulfillmentAutomationRun.php`, `SupplierPriceScan.php`, `WebsiteSetting.php` (`automation_enabled`, **`wasim_automation_*`**)
-- `resources/views/livewire/admin/automation-monitor.blade.php`, `resources/views/livewire/admin/assistant-chat.blade.php`, `resources/views/pages/backend/fulfillments/⚡index.blade.php`, `resources/views/pages/backend/price-drift/⚡index.blade.php`
-- `resources/views/layouts/app/sidebar.blade.php` (Automation + Ops Assistant + price-drift + credit-facility nav)
-- `resources/views/pages/backend/credit-facility/⚡index.blade.php`
-- `resources/views/flux/modal/index.blade.php`, `resources/css/app.css`
-- `automation-worker/README.md`, `automation-worker/src/drivers/wasim/*`, `automation-worker/src/server.ts` (`/v1/sessions/clear`)
-- `resources/js/app.js`
-- **Agent rules:** `.cursor/rules/laravel-boost.mdc` (stack versions, financial guardrails, testing/Pint/Livewire conventions)
-- **Companion map:** `Docs/PROJECT_STRUCTURE.md` (full layout); backlog scratchpad: `Docs/doc.md` (verify code — do not trust outdated “not installed” notes without checking `composer.json`)
-- **Obsidian + ChatGPT pipeline:** `Vault/Karman Index.md`, `Vault/Workflow/Ask → Plan → Agent Pipeline.md`, `Docs/CHATGPT_PROJECT_PROMPT.md`, active feature notes under `Vault/Features/`
-- **Vault sync rule (Cursor agents):** `.cursor/rules/050-vault-sync.mdc` — update feature notes after meaningful work; end with `Vault sync: …`
+- `app/Ai/Agents/OpsAssistant.php`, `app/Mcp/Servers/OpsAssistantServer.php`, `app/Livewire/Admin/AssistantChat.php`, `app/Livewire/Admin/AutomationMonitor.php`, `CommissionClawbacksIndex.php`, `CommissionClawbackShow.php`
+- `app/Models/FulfillmentAutomationRun.php`, `SupplierPriceScan.php`, `CommissionClawback.php`, `WebsiteSetting.php`
+- **Agent rules:** `.cursor/rules/laravel-boost.mdc`, `.cursor/rules/000-core.mdc`, `.cursor/rules/050-vault-sync.mdc`
+- **Vault:** `Vault/Karman Index.md`, `Vault/Domains/*`, `Vault/Features/*`, `Vault/Workflow/Ask → Plan → Agent Pipeline.md`
+- **Ops runbook:** `Docs/AUTOMATION_OPERATIONS_RUNBOOK.md`. Backlog scratchpad `Docs/doc.md` is not authoritative.
+
+---
+
+## 17. Working agreement for Claude
+
+- Read the feature note in `Vault/Features/` when one exists, then the Action, policy, route, and a nearby Pest test before editing.
+- Keep Livewire thin. Business rules belong in Actions. Alpine is presentation-only (cart lives in `localStorage` key `karman.cart.v1`).
+- Prefer `wire:model` deferred / submit actions. Do not add `wire:model.live` on typing fields unless the task needs it.
+- Form Requests for HTTP controllers. Livewire validates in the component or a dedicated validator, matching the surrounding page.
+- Financial and fulfillment side effects stay inside the transaction or `DB::afterCommit`. Worker callbacks never become the financial source of truth.
+- Tests: Pest feature tests next to the behavior (`tests/Feature`, `tests/Feature/Api` for mobile). Run the smallest related file with `php artisan test --compact`.
+- After meaningful behavior changes, update the feature note (Shipped / Gotchas). Global wallet, auth, routing, or stack rule changes belong in §0 or §16 of this file.
+- Do not rewrite this file’s history section into a changelog. §14 is a milestone index, not a task list.

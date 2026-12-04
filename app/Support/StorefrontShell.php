@@ -129,7 +129,7 @@ final class StorefrontShell
      *
      * @return list<array{key: string, section: string, label: string, href: string, icon: string, badge_count: int}>
      */
-    public static function accountHubLinks(): array
+    public static function accountHubLinks(bool $withBadges = true): array
     {
         $user = auth()->user();
         if ($user === null) {
@@ -153,7 +153,7 @@ final class StorefrontShell
                     ? route('activity.index')
                     : route('notifications.index'),
                 'icon' => 'bell',
-                'badge_count' => self::unreadNotificationCount(),
+                'badge_count' => $withBadges ? self::unreadNotificationCount() : 0,
             ],
             [
                 'key' => 'wallet',
@@ -229,6 +229,96 @@ final class StorefrontShell
         }
 
         return $links;
+    }
+
+    /**
+     * Desktop account dropdown: frequent destinations first, quieter tools after.
+     * Activity stays on the notification bell so this menu does not duplicate it.
+     *
+     * @return array{
+     *     primary: list<array{key: string, label: string, href: string, icon: string, active: bool}>,
+     *     secondary: list<array{key: string, label: string, href: string, icon: string, active: bool}>
+     * }
+     */
+    public static function desktopAccountMenu(): array
+    {
+        $links = collect(self::accountHubLinks(withBadges: false))->keyBy('key');
+
+        $primary = [
+            self::desktopAccountMenuItem(
+                'account',
+                __('main.account'),
+                route('account'),
+                'user',
+                request()->routeIs('account'),
+            ),
+        ];
+
+        foreach (['orders', 'wallet', 'profile', 'dashboard'] as $key) {
+            $link = $links->get($key);
+            if (! is_array($link)) {
+                continue;
+            }
+
+            $primary[] = self::desktopAccountMenuItem(
+                $key,
+                (string) $link['label'],
+                (string) $link['href'],
+                (string) $link['icon'],
+                self::desktopAccountMenuIsActive($key),
+            );
+        }
+
+        $secondary = [];
+
+        foreach (['loyalty', 'referral', 'sales', 'contact'] as $key) {
+            $link = $links->get($key);
+            if (! is_array($link)) {
+                continue;
+            }
+
+            $secondary[] = self::desktopAccountMenuItem(
+                $key,
+                (string) $link['label'],
+                (string) $link['href'],
+                (string) $link['icon'],
+                self::desktopAccountMenuIsActive($key),
+            );
+        }
+
+        return [
+            'primary' => $primary,
+            'secondary' => $secondary,
+        ];
+    }
+
+    /**
+     * @return array{key: string, label: string, href: string, icon: string, active: bool}
+     */
+    private static function desktopAccountMenuItem(string $key, string $label, string $href, string $icon, bool $active): array
+    {
+        return [
+            'key' => $key,
+            'label' => $label,
+            'href' => $href,
+            'icon' => $icon,
+            'active' => $active,
+        ];
+    }
+
+    private static function desktopAccountMenuIsActive(string $key): bool
+    {
+        return match ($key) {
+            'orders' => request()->routeIs('orders.*'),
+            'wallet' => request()->routeIs('wallet', 'wallet.topup'),
+            'profile' => request()->routeIs('profile', 'profile.*'),
+            'dashboard' => request()->routeIs('dashboard'),
+            'loyalty' => request()->routeIs('loyalty'),
+            'referral' => request()->routeIs('referral-link'),
+            'sales' => request()->routeIs('salesperson.*'),
+            'contact' => request()->routeIs('contact'),
+            default => false,
+        };
     }
 
     /**

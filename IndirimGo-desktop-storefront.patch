@@ -1,0 +1,680 @@
+From 05f2728f72af8f229a914fa5dfa84a265c722292 Mon Sep 17 00:00:00 2001
+From: BoBk <bobk@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 02:01:26 +0300
+Subject: [PATCH] Build the signed-in desktop storefront and package picker
+
+---
+ Vault/Features/Desktop Customer Storefront.md | 29 +++++++++++
+ "Vault/\304\260ndirimGo Index.md"             |  4 ++
+ lang/ar/main.php                              |  7 +++
+ lang/en/main.php                              |  7 +++
+ resources/css/app.css                         | 43 +++++++++++++++
+ .../views/components/home/catalog.blade.php   |  2 +-
+ .../components/home/category-chips.blade.php  | 10 ++--
+ .../desktop-fixed-package-picker.blade.php    | 52 +++++++++++++++++++
+ .../components/home/desktop-nav.blade.php     | 26 ++++++++++
+ .../components/home/package-shelf.blade.php   | 26 ++++++----
+ .../views/components/home/workspace.blade.php | 46 ++++++++--------
+ .../main/\342\232\241buy-now-modal.blade.php" | 20 ++++++-
+ .../views/layouts/frontend/header.blade.php   | 15 ++++--
+ .../frontend/\342\232\241main.blade.php"      |  2 +-
+ tests/Feature/BuyNowModalTest.php             | 25 ++++++++-
+ tests/Feature/CustomerHomeTest.php            |  7 ++-
+ 16 files changed, 274 insertions(+), 47 deletions(-)
+ create mode 100644 Vault/Features/Desktop Customer Storefront.md
+ create mode 100644 resources/views/components/home/desktop-fixed-package-picker.blade.php
+ create mode 100644 resources/views/components/home/desktop-nav.blade.php
+
+diff --git a/Vault/Features/Desktop Customer Storefront.md b/Vault/Features/Desktop Customer Storefront.md
+new file mode 100644
+index 0000000..164a727
+--- /dev/null
++++ b/Vault/Features/Desktop Customer Storefront.md	
+@@ -0,0 +1,29 @@
++---
++status: review
++created: 2026-12-04
++feature: desktop-customer-storefront
++---
++
++# Desktop Customer Storefront
++
++## Goal
++
++A signed-in desktop customer can find a service and see the selected fixed package and its price before adding it to the cart or continuing.
++
++## Scope
++
++- Desktop home: compact service shelf, search in the header, and shortcuts to orders, wallet, cart, account, and contact. Category links use the existing category pages.
++- Fixed package options and one-unit summary use the existing package overlay, cart, and buy-now action. A custom or mixed package keeps the existing purchase controls.
++- Guest storefront, native app, payment and pricing rules, and deployment are outside this batch.
++
++## Review
++
++- Build: `npm run build` succeeded in the isolated preview.
++- Targeted regressions: 29 passed (178 assertions). Command: `php artisan test --compact tests/Feature/CustomerHomeTest.php tests/Feature/BuyNowModalTest.php`.
++- Arabic desktop browser check at 1440 px passed on synthetic catalog data: 18 visible services, search for PUBG, switch between 325 UC and 60 UC, verify each displayed total, and confirm 60 UC is visible in the cart. No order or payment was submitted. Custom-package fallback was covered by the targeted tests.
++- The existing notification bell emitted an Alpine expression error independently of this flow; it was left unchanged.
++- An illustrative price in Figma is not a pricing rule. Keep using the server-supplied quote and the storefront's price-visibility and currency behavior.
++
++## Related
++
++- [[Orders & Checkout]]
+diff --git "a/Vault/\304\260ndirimGo Index.md" "b/Vault/\304\260ndirimGo Index.md"
+index 77ab49b..4b22e7f 100644
+--- "a/Vault/\304\260ndirimGo Index.md"	
++++ "b/Vault/\304\260ndirimGo Index.md"	
+@@ -20,6 +20,10 @@ ## Domains
+ - [[Refunds & Settlements]] — refund requests, commission payouts
+ - [[Customer Activity]] — unified activity feed (in progress)
+ 
++## Features
++
++- [[Desktop Customer Storefront]] — first desktop web storefront batch
++
+ ## Workflow
+ 
+ 1. Create a note from [[Templates/Feature Brief]] (or duplicate an existing feature note).
+diff --git a/lang/ar/main.php b/lang/ar/main.php
+index 8bac345..35bb55b 100644
+--- a/lang/ar/main.php
++++ b/lang/ar/main.php
+@@ -1,6 +1,13 @@
+ <?php
+ 
+ return [
++    'storefront_store' => 'المتجر',
++    'storefront_show_more' => 'عرض المزيد',
++    'storefront_show_less' => 'عرض أقل',
++    'storefront_choose_package' => 'اختر الباقة',
++    'storefront_order_summary' => 'ملخّص الطلب',
++    'storefront_continue_order' => 'متابعة الطلب',
++    'storefront_unit_total' => 'الإجمالي لقطعة واحدة',
+     'indirim' => 'إندريم',
+     'go' => ' غو',
+     'homepage' => 'الرئيسية',
+diff --git a/lang/en/main.php b/lang/en/main.php
+index f981195..0bcea48 100644
+--- a/lang/en/main.php
++++ b/lang/en/main.php
+@@ -1,6 +1,13 @@
+ <?php
+ 
+ return [
++    'storefront_store' => 'Store',
++    'storefront_show_more' => 'Show more',
++    'storefront_show_less' => 'Show less',
++    'storefront_choose_package' => 'Choose a package',
++    'storefront_order_summary' => 'Order summary',
++    'storefront_continue_order' => 'Continue order',
++    'storefront_unit_total' => 'Total for one unit',
+ 
+     'indirim' => 'İndirim',
+     'go' => 'Go',
+diff --git a/resources/css/app.css b/resources/css/app.css
+index 180d16d..23f116f 100644
+--- a/resources/css/app.css
++++ b/resources/css/app.css
+@@ -1663,3 +1663,46 @@ @layer utilities {
+         }
+     }
+ }
++
++/* Desktop customer storefront. Guest and narrow layouts keep their existing navigation. */
++.customer-store-grid:not(.customer-store-grid-expanded) > .customer-store-tile:nth-child(n + 9) {
++    display: none;
++}
++
++@media (min-width: 1024px) {
++    [data-customer-store-shell] {
++        background-color: #f8f8f4;
++    }
++
++    .dark [data-customer-store-shell] {
++        background-color: var(--color-zinc-950);
++    }
++
++    [data-customer-store-shell] dialog:has([data-test="desktop-fixed-package-picker"]) {
++        width: min(68rem, calc(100vw - 4rem));
++        max-width: none;
++    }
++
++    .customer-store {
++        display: grid;
++        grid-template-columns: minmax(10rem, 13.75rem) minmax(0, 1fr);
++        gap: 1.5rem;
++        max-width: 90rem;
++        padding: 2rem clamp(1rem, 4.45vw, 4rem);
++    }
++
++    .customer-store-shopping-lead {
++        order: 3;
++    }
++
++    .customer-store-grid:not(.customer-store-grid-expanded) > .customer-store-tile:nth-child(n + 9):nth-child(-n + 18) {
++        display: flex;
++    }
++}
++
++@media (min-width: 1024px) {
++    [data-customer-store-shell] .main-bg,
++    .dark [data-customer-store-shell] .main-bg {
++        background-image: none !important;
++    }
++}
+diff --git a/resources/views/components/home/catalog.blade.php b/resources/views/components/home/catalog.blade.php
+index 1933169..93c98c8 100644
+--- a/resources/views/components/home/catalog.blade.php
++++ b/resources/views/components/home/catalog.blade.php
+@@ -13,7 +13,7 @@ class="mx-auto w-full max-w-7xl scroll-mt-24 px-3 sm:px-0"
+     aria-labelledby="customer-home-packages-heading"
+ >
+     <div class="space-y-2.5 sm:space-y-3">
+-        <div class="min-w-0 border-t border-zinc-200/80 pt-3 dark:border-zinc-700/80 sm:pt-3.5">
++        <div class="min-w-0 border-t border-zinc-200/80 pt-3 dark:border-zinc-700/80 sm:pt-3.5 lg:sr-only">
+             <h2
+                 id="customer-home-packages-heading"
+                 class="text-base font-semibold tracking-tight text-pretty text-zinc-900 dark:text-zinc-50 sm:text-lg"
+diff --git a/resources/views/components/home/category-chips.blade.php b/resources/views/components/home/category-chips.blade.php
+index 798460a..e59a5e0 100644
+--- a/resources/views/components/home/category-chips.blade.php
++++ b/resources/views/components/home/category-chips.blade.php
+@@ -5,7 +5,7 @@
+ 
+ @php
+     $scrollToSearch = "
+-        const el = document.getElementById('customer-home-package-search-input');
++        const el = document.getElementById(window.matchMedia('(min-width: 1024px)').matches ? 'desktop-customer-store-search-input' : 'customer-home-package-search-input');
+         if (! el) { return; }
+         const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+         el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+@@ -21,7 +21,7 @@ class="mx-auto w-full max-w-7xl px-3 sm:px-0"
+     aria-describedby="customer-home-categories-hint"
+ >
+     <div class="space-y-2.5 sm:space-y-3">
+-        <div class="min-w-0">
++        <div class="min-w-0 lg:sr-only">
+             <h2
+                 id="customer-home-categories-heading"
+                 class="text-base font-semibold tracking-tight text-pretty text-zinc-900 dark:text-zinc-50 sm:text-lg"
+@@ -71,7 +71,7 @@ class="inline-flex min-h-10 items-center rounded-lg border border-zinc-200 bg-wh
+         @else
+             {{-- Soft tray invites tap; wrap on large screens so nothing is hidden. No edge-fade: it reads as a stuck shadow bar while swiping. --}}
+             <div
+-                class="rounded-2xl bg-zinc-50/90 p-2.5 sm:p-3 dark:bg-zinc-800/50"
++                class="rounded-2xl bg-zinc-50/90 p-2.5 sm:p-3 dark:bg-zinc-800/50 lg:rounded-none lg:bg-transparent lg:p-0 lg:dark:bg-transparent"
+                 data-test="customer-home-category-rail"
+             >
+                 <div
+@@ -85,7 +85,7 @@ class="-mx-0.5 flex gap-2 overflow-x-auto px-0.5 pb-0.5 scrollbar-hide snap-x sn
+                             href="{{ route('categories.show', ['category' => $category['slug']]) }}"
+                             wire:navigate
+                             wire:key="home-cat-chip-{{ $category['id'] }}"
+-                            class="inline-flex min-h-11 shrink-0 snap-start items-center gap-2.5 rounded-full border border-zinc-200/90 bg-white py-2 ps-2 pe-3.5 text-sm font-medium text-zinc-800 shadow-sm transition-[border-color,box-shadow,transform] hover:border-(--color-accent) hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent) active:scale-[0.98] active:border-(--color-accent) motion-reduce:transition-none motion-reduce:active:scale-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
++                            class="inline-flex min-h-11 shrink-0 snap-start items-center gap-2.5 rounded-full border border-zinc-200/90 bg-white py-2 ps-2 pe-3.5 text-sm font-medium text-zinc-800 shadow-sm transition-[border-color,box-shadow,transform] hover:border-(--color-accent) hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent) active:scale-[0.98] active:border-(--color-accent) motion-reduce:transition-none motion-reduce:active:scale-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 lg:min-h-9 lg:rounded-lg lg:px-3 lg:py-1.5 lg:shadow-none"
+                             data-test="customer-home-category-chip"
+                             data-event="home-category-chip"
+                             title="{{ $category['name'] }}"
+@@ -93,7 +93,7 @@ class="inline-flex min-h-11 shrink-0 snap-start items-center gap-2.5 rounded-ful
+                             <img
+                                 src="{{ $category['image'] }}"
+                                 alt=""
+-                                class="size-8 rounded-full object-cover"
++                                class="size-8 rounded-full object-cover lg:hidden"
+                                 width="32"
+                                 height="32"
+                                 loading="lazy"
+diff --git a/resources/views/components/home/desktop-fixed-package-picker.blade.php b/resources/views/components/home/desktop-fixed-package-picker.blade.php
+new file mode 100644
+index 0000000..3628ae3
+--- /dev/null
++++ b/resources/views/components/home/desktop-fixed-package-picker.blade.php
+@@ -0,0 +1,52 @@
++@props(['products', 'pricesVisible'])
++
++<div
++    {{ $attributes->class('hidden gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(15rem,18rem)]') }}
++    data-test="desktop-fixed-package-picker"
++    x-data="{
++        products: @js($products),
++        selectedIndex: 0,
++        get selected() { return this.products[this.selectedIndex]; },
++    }"
++>
++    <section class="min-w-0 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900"
++             aria-labelledby="desktop-package-options">
++        <h2 id="desktop-package-options" class="mb-3 text-lg font-bold">{{ __('main.storefront_choose_package') }}</h2>
++        <fieldset class="grid gap-2">
++            <legend class="sr-only">{{ __('main.storefront_choose_package') }}</legend>
++            @foreach ($products as $index => $product)
++                <label class="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2 font-semibold has-checked:border-amber-400 has-checked:bg-amber-50 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent dark:border-zinc-700 dark:has-checked:border-amber-700 dark:has-checked:bg-amber-950">
++                    <input type="radio" name="desktop-package-option" value="{{ $index }}"
++                           class="sr-only" x-model.number="selectedIndex" @checked($index === 0) />
++                    <bdi class="min-w-0 break-words">{{ $product['name'] }}</bdi>
++                    @if ($pricesVisible)
++                        <bdi class="shrink-0 tabular-nums" x-text="$store.cart.format(Number(products[{{ $index }}].price))"></bdi>
++                    @endif
++                </label>
++            @endforeach
++        </fieldset>
++    </section>
++
++    <section class="h-fit rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900"
++             aria-labelledby="desktop-order-summary">
++        <h2 id="desktop-order-summary" class="mb-3 text-lg font-bold">{{ __('main.storefront_order_summary') }}</h2>
++        <div class="space-y-3" aria-live="polite">
++            <p class="font-semibold" dir="auto" x-text="selected.name">{{ $products[0]['name'] }}</p>
++            @if ($pricesVisible)
++                <p class="flex items-center justify-between gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-700">
++                    <span class="text-sm">{{ __('main.storefront_unit_total') }}</span>
++                    <bdi class="text-xl font-bold tabular-nums" x-text="$store.cart.format(Number(selected.price))"></bdi>
++                </p>
++            @endif
++        </div>
++        <div class="mt-4 grid gap-2">
++            <flux:button type="button" variant="primary" wire:loading.attr="disabled" wire:target="openBuyNow"
++                         x-on:click="$wire.openBuyNow(selected.id, true, 1, null)">
++                {{ __('main.storefront_continue_order') }}
++            </flux:button>
++            <flux:button type="button" variant="outline" data-test="desktop-package-add-to-cart" x-on:click="$store.cart.add(selected, 1)">
++                {{ __('main.add_to_cart') }}
++            </flux:button>
++        </div>
++    </section>
++</div>
+diff --git a/resources/views/components/home/desktop-nav.blade.php b/resources/views/components/home/desktop-nav.blade.php
+new file mode 100644
+index 0000000..ce97f2b
+--- /dev/null
++++ b/resources/views/components/home/desktop-nav.blade.php
+@@ -0,0 +1,26 @@
++@php
++    $items = [
++        ['home', 'squares-2x2', __('main.storefront_store')],
++        ['orders.index', 'document-text', __('main.my_orders')],
++        ['wallet', 'credit-card', __('main.wallet')],
++        ['cart', 'shopping-cart', __('main.my_cart')],
++        ['account', 'user', __('main.account')],
++        ['contact', 'question-mark-circle', __('main.contact_us')],
++    ];
++@endphp
++
++<nav class="hidden self-start rounded-xl border border-zinc-200 bg-white p-2.5 dark:border-zinc-700 dark:bg-zinc-900 lg:grid"
++     aria-label="{{ __('main.browse_navigation') }}">
++    @foreach ($items as [$route, $icon, $label])
++        <a href="{{ route($route) }}" wire:navigate
++           @if ($route === 'home') aria-current="page" @endif
++           @class([
++                'flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
++                'border-amber-400 bg-amber-100 text-zinc-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100' => $route === 'home',
++                'border-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800' => $route !== 'home',
++           ])>
++            <flux:icon :icon="$icon" class="size-4 shrink-0" />
++            {{ $label }}
++        </a>
++    @endforeach
++</nav>
+diff --git a/resources/views/components/home/package-shelf.blade.php b/resources/views/components/home/package-shelf.blade.php
+index cfb2024..a088762 100644
+--- a/resources/views/components/home/package-shelf.blade.php
++++ b/resources/views/components/home/package-shelf.blade.php
+@@ -5,7 +5,7 @@
+ 
+ @php
+     $scrollToSearch = "
+-        const el = document.getElementById('customer-home-package-search-input');
++        const el = document.getElementById(window.matchMedia('(min-width: 1024px)').matches ? 'desktop-customer-store-search-input' : 'customer-home-package-search-input');
+         if (! el) { return; }
+         const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+         el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+@@ -47,9 +47,10 @@ class="inline-flex min-h-10 items-center rounded-lg border border-zinc-200 bg-wh
+     </div>
+ @else
+     <div
+-        class="grid grid-cols-2 gap-x-2.5 gap-y-3 sm:grid-cols-3 sm:gap-x-3 sm:gap-y-4 lg:grid-cols-4 lg:gap-x-4 lg:gap-y-5"
++        class="customer-store-grid grid grid-cols-2 gap-x-2.5 gap-y-3 sm:grid-cols-3 sm:gap-x-3 sm:gap-y-4 lg:grid-cols-4 lg:gap-3 xl:grid-cols-6"
+         data-test="customer-home-package-shelf-grid"
+-        x-data
++        x-data="{ expanded: false }"
++        x-bind:class="{ 'customer-store-grid-expanded': expanded }"
+     >
+         @foreach ($packages as $package)
+             <a
+@@ -60,31 +61,31 @@ class="grid grid-cols-2 gap-x-2.5 gap-y-3 sm:grid-cols-3 sm:gap-x-3 sm:gap-y-4 l
+                     $event.preventDefault();
+                     $dispatch('open-package-overlay', { packageId: {{ $package['id'] }} });
+                 "
+-                class="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white text-start text-zinc-900 shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent) active:border-accent motion-reduce:transition-none motion-reduce:hover:translate-y-0 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-accent"
++                class="customer-store-tile group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white text-start text-zinc-900 shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent) active:border-accent motion-reduce:transition-none motion-reduce:hover:translate-y-0 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-accent"
+                 aria-label="{{ __('main.home_open_package_aria', ['name' => $package['name']]) }}"
+                 title="{{ $package['name'] }}"
+                 data-test="customer-home-catalog-package"
+             >
+-                <div class="aspect-[4/3] w-full overflow-hidden bg-zinc-100 dark:bg-zinc-900">
++                <div class="aspect-[4/3] w-full overflow-hidden bg-zinc-100 dark:bg-zinc-900 lg:mx-3 lg:mt-3 lg:aspect-auto lg:h-[3.625rem] lg:w-auto lg:rounded-lg">
+                     <img
+                         src="{{ $package['image'] }}"
+                         alt=""
+-                        class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
++                        class="h-full w-full object-cover lg:object-contain transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                         width="320"
+                         height="240"
+                         loading="lazy"
+                         decoding="async"
+                     />
+                 </div>
+-                <div class="flex flex-1 flex-col gap-1 px-3 pb-3 pt-2">
++                <div class="flex flex-1 flex-col gap-1 px-3 pb-3 pt-2 lg:items-center lg:text-center">
+                     <div class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                         {{ $package['name'] }}
+                     </div>
+-                    <div class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
++                    <div class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400 lg:hidden">
+                         {{ $package['products_count'] }} {{ __('messages.products') }}
+                     </div>
+                     <span
+-                        class="mt-1 inline-flex items-center gap-0.5 text-xs font-semibold text-(--color-accent-content) dark:text-(--color-accent)"
++                        class="mt-1 inline-flex lg:hidden items-center gap-0.5 text-xs font-semibold text-(--color-accent-content) dark:text-(--color-accent)"
+                         data-test="home-package-open-affordance"
+                         aria-hidden="true"
+                     >
+@@ -94,5 +95,12 @@ class="mt-1 inline-flex items-center gap-0.5 text-xs font-semibold text-(--color
+                 </div>
+             </a>
+         @endforeach
++        @if (count($packages) > 8)
++            <div @class(['col-span-full justify-self-center', 'lg:hidden' => count($packages) <= 18])>
++                <flux:button size="sm" variant="outline" x-on:click="expanded = !expanded" x-bind:aria-expanded="expanded.toString()">
++                    <span x-text="expanded ? @js(__('main.storefront_show_less')) : @js(__('main.storefront_show_more'))"></span>
++                </flux:button>
++            </div>
++        @endif
+     </div>
+ @endif
+diff --git a/resources/views/components/home/workspace.blade.php b/resources/views/components/home/workspace.blade.php
+index 13b358e..617b120 100644
+--- a/resources/views/components/home/workspace.blade.php
++++ b/resources/views/components/home/workspace.blade.php
+@@ -13,38 +13,42 @@
+ 
+ {{--
+     Authenticated home composition.
+-    Zone order is fixed; leaf components are passive and receive presenter DTOs.
++    Compact catalog first on desktop; retain the existing shopping tools.
+ --}}
+ <main
+     id="customer-home-main"
+-    class="storefront-page storefront-page--browse mx-auto flex w-full flex-col gap-5 sm:gap-6"
++    class="storefront-page storefront-page--browse customer-store mx-auto flex w-full flex-col gap-5 sm:gap-6"
+     data-section="customer-home"
+     data-test="customer-home-workspace"
+     data-storefront-page="browse"
+ >
+-    <h1 class="sr-only">{{ __('main.homepage') }}</h1>
++    <x-home.desktop-nav />
+ 
+-    <div
+-        class="flex flex-col gap-1.5 sm:gap-2.5"
+-        data-section="customer-home-shopping-lead"
+-        data-test="customer-home-shopping-lead"
+-    >
+-        <x-home.command />
++    <div class="customer-store-content flex min-w-0 flex-col gap-5">
++        <h1 class="sr-only lg:not-sr-only lg:text-3xl lg:font-bold">{{ __('main.storefront_store') }}</h1>
+ 
+-        <x-home.operational-placeholder />
++        <div
++            class="customer-store-shopping-lead flex flex-col gap-1.5 sm:gap-2.5"
++            data-section="customer-home-shopping-lead"
++            data-test="customer-home-shopping-lead"
++        >
++            <div class="lg:hidden"><x-home.command /></div>
+ 
+-        <x-home.personal :frequently-ordered="$view['personal']['items']" />
+-    </div>
++            <x-home.operational-placeholder />
+ 
+-    <div
+-        class="flex flex-col gap-5 sm:gap-6"
+-        data-section="customer-home-discover"
+-        data-test="customer-home-discover"
+-    >
+-        <x-home.browse :categories="$view['browse']['categories']" />
++            <x-home.personal :frequently-ordered="$view['personal']['items']" />
++        </div>
+ 
+-        <x-home.catalog :packages="$view['catalog']['packages']" />
+-    </div>
++        <div
++            class="flex flex-col gap-5 sm:gap-6"
++            data-section="customer-home-discover"
++            data-test="customer-home-discover"
++        >
++            <x-home.browse :categories="$view['browse']['categories']" />
+ 
+-    <x-home.merch-placeholder />
++            <x-home.catalog :packages="$view['catalog']['packages']" />
++        </div>
++
++        <x-home.merch-placeholder />
++    </div>
+ </main>
+diff --git "a/resources/views/components/main/\342\232\241buy-now-modal.blade.php" "b/resources/views/components/main/\342\232\241buy-now-modal.blade.php"
+index 76ac7bc..e52127c 100644
+--- "a/resources/views/components/main/\342\232\241buy-now-modal.blade.php"
++++ "b/resources/views/components/main/\342\232\241buy-now-modal.blade.php"
+@@ -17,6 +17,7 @@
+ use Illuminate\Support\Facades\RateLimiter;
+ use Illuminate\Validation\ValidationException;
+ use Livewire\Attributes\Computed;
++use Livewire\Attributes\Locked;
+ use Livewire\Component;
+ use Masmerise\Toaster\Toastable;
+ 
+@@ -57,6 +58,9 @@
+     public ?string $selectedPackageName = null;
+     public array $packageProducts = [];
+ 
++    #[Locked]
++    public bool $desktopStore = false;
++
+     public ?float $buyNowLineFinalPrice = null;
+ 
+     public ?string $buyNowPriceError = null;
+@@ -1281,7 +1285,19 @@ class="relative space-y-4"
+                     {{ __('messages.no_products_yet') }}
+                 </flux:callout>
+             @else
+-                <div class="space-y-3">
++                @php
++                    $showDesktopPicker = $desktopStore && auth()->check()
++                        && ! collect($packageProducts)->contains(fn (array $product): bool =>
++                            ($product['amount_mode'] ?? '') === \App\Enums\ProductAmountMode::Custom->value);
++                @endphp
++                @if ($showDesktopPicker)
++                    <x-home.desktop-fixed-package-picker
++                        wire:key="desktop-package-picker-{{ $selectedPackageId }}"
++                        :products="$packageProducts"
++                        :prices-visible="\App\Models\WebsiteSetting::getPricesVisible()"
++                    />
++                @endif
++                <div @class(['space-y-3', 'lg:hidden' => $showDesktopPicker])>
+                     @foreach ($packageProducts as $product)
+                         @php
+                             $overlayPid = (int) $product['id'];
+@@ -1553,7 +1569,7 @@ class="min-h-11 flex-1 sm:flex-none"
+                 </div>
+             @endif
+ 
+-            <div class="grid gap-3 sm:grid-cols-2">
++            <div @class(['grid gap-3 sm:grid-cols-2', 'lg:hidden' => $showDesktopPicker ?? false])>
+                 <div class="rounded-xl border border-zinc-200 bg-white p-4 text-sm text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                     <div class="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                         {{ __('messages.description') }}
+diff --git a/resources/views/layouts/frontend/header.blade.php b/resources/views/layouts/frontend/header.blade.php
+index 4245f05..0c0806a 100644
+--- a/resources/views/layouts/frontend/header.blade.php
++++ b/resources/views/layouts/frontend/header.blade.php
+@@ -2,6 +2,7 @@
+ @php
+     $isRtl = app()->isLocale('ar');
+     $direction = $isRtl ? 'rtl' : 'ltr';
++    $desktopCustomerStore = auth()->check() && request()->routeIs('home');
+     $walletDisplay = null;
+ 
+     if (auth()->check()) {
+@@ -26,6 +27,7 @@ class="storefront-shell min-h-screen bg-white dark:bg-zinc-900"
+             }
+         "
+         data-storefront-shell="root"
++        @if ($desktopCustomerStore) data-customer-store-shell @endif
+     >
+         <script>window.__addToCartMessageTemplate = @json(__('main.add_to_cart_for'));</script>
+ 
+@@ -70,13 +72,16 @@ class="border-b border-zinc-200 bg-white px-3 py-3 transition-all duration-300 d
+                     <!-- Logo -->
+                     <x-app-brand-logo wire:navigate class="order-1 shrink-0" />
+ 
+-                    {{-- Authenticated home: Command Zone owns search (single owner). --}}
+-                    @unless (auth()->check() && request()->routeIs('home'))
++                    @if ($desktopCustomerStore)
++                        <div class="order-2 mx-auto w-full max-w-[32.5rem] min-w-0 flex-1" data-test="desktop-customer-store-search">
++                            <x-storefront.package-search input-id="desktop-customer-store-search-input" :placeholder="__('main.home_search_placeholder')" />
++                        </div>
++                    @else
+                         <!-- Search Bar (Alpine + JSON API; packages only, inline results) -->
+                         <div class="min-w-0 flex-1 max-w-3xl mx-auto order-3 sm:order-2" data-test="desktop-header-package-search">
+                             <x-storefront.package-search />
+                         </div>
+-                    @endunless
++                    @endif
+ 
+                     <!-- Action Icons -->
+                     <div class="storefront-shell-utilities order-2 sm:order-3" data-test="desktop-shell-utilities">
+@@ -165,6 +170,7 @@ class="storefront-shell-icon-btn shrink-0"
+                         />
+                     </div>
+                 </div>
++                @unless ($desktopCustomerStore)
+                 <flux:separator class="my-3 sm:block hidden" />
+ 
+                 @php
+@@ -350,6 +356,7 @@ function categoryNav() {
+ 
+                     </script>
+                 </nav>
++                @endunless
+ 
+                 </div>
+             </div>
+@@ -366,7 +373,7 @@ function categoryNav() {
+ 
+         <x-toaster-hub />
+ 
+-        <livewire:main.buy-now-modal />
++        <livewire:main.buy-now-modal :desktop-store="$desktopCustomerStore" />
+ 
+         @RegisterServiceWorkerScript
+         @fluxScripts
+diff --git "a/resources/views/pages/frontend/\342\232\241main.blade.php" "b/resources/views/pages/frontend/\342\232\241main.blade.php"
+index 6053a34..5649cfb 100644
+--- "a/resources/views/pages/frontend/\342\232\241main.blade.php"
++++ "b/resources/views/pages/frontend/\342\232\241main.blade.php"
+@@ -51,7 +51,7 @@ public function getViewModelProperty(): ?array
+         $user = auth()->user();
+ 
+         return CustomerHomePresenter::for($user)
+-            ->present(app(GetCustomerHome::class)->handle($user));
++            ->present(app(GetCustomerHome::class)->handle($user, packageLimit: 36));
+     }
+ 
+     public function render(): View
+diff --git a/tests/Feature/BuyNowModalTest.php b/tests/Feature/BuyNowModalTest.php
+index 4bbfa32..46abdb1 100644
+--- a/tests/Feature/BuyNowModalTest.php
++++ b/tests/Feature/BuyNowModalTest.php
+@@ -40,7 +40,7 @@
+     ]);
+ 
+     $component = Livewire::actingAs($user)
+-        ->test('main.buy-now-modal')
++        ->test('main.buy-now-modal', ['desktopStore' => true])
+         ->call('openPackageOverlay', $package->id);
+ 
+     $rows = $component->get('packageProducts');
+@@ -56,7 +56,8 @@
+     $component->assertSee('Custom Amount Row')
+         ->assertSee(__('messages.amount'))
+         ->assertSee(__('messages.unit_price'))
+-        ->assertSee(__('messages.estimated_total'));
++        ->assertSee(__('messages.estimated_total'))
++        ->assertDontSeeHtml('data-test="desktop-fixed-package-picker"');
+ });
+ 
+ it('shows package products list when opening package overlay', function () {
+@@ -430,3 +431,23 @@
+         ->assertSet('buyNowQuantity', 1)
+         ->assertStatus(200);
+ });
++
++it('uses the fixed package chooser for the desktop customer storefront', function (): void {
++    $user = User::factory()->create();
++    $package = Package::factory()->create(['is_active' => true, 'name' => 'PUBG']);
++    $product = Product::factory()->for($package)->create([
++        'is_active' => true,
++        'name' => '60 UC',
++        'amount_mode' => ProductAmountMode::Fixed,
++    ]);
++
++    Livewire::actingAs($user)
++        ->test('main.buy-now-modal', ['desktopStore' => true])
++        ->call('openPackageOverlay', $package->id)
++        ->assertSeeHtml('data-test="desktop-fixed-package-picker"')
++        ->assertSee('60 UC')
++        ->assertSee(__('main.storefront_order_summary'))
++        ->call('openBuyNow', $product->id, true, 1, null)
++        ->assertSet('showPackageProducts', false)
++        ->assertSet('buyNowProductName', '60 UC');
++});
+diff --git a/tests/Feature/CustomerHomeTest.php b/tests/Feature/CustomerHomeTest.php
+index 74b7770..f58c8ea 100644
+--- a/tests/Feature/CustomerHomeTest.php
++++ b/tests/Feature/CustomerHomeTest.php
+@@ -27,6 +27,7 @@
+     $response->assertSee('data-section="homepage-section-of-packages"', false);
+     $response->assertDontSee('data-test="customer-home"', false);
+     $response->assertDontSee('data-test="customer-home-workspace"', false);
++    $response->assertDontSee('data-test="desktop-customer-store-search"', false);
+     $response->assertDontSee('data-test="customer-home-frequently-ordered"', false);
+ });
+ 
+@@ -326,7 +327,7 @@
+         ->assertSeeHtml('snap-proximity');
+ });
+ 
+-test('authenticated home command owns a single hero search without shell duplicates', function () {
++test('authenticated home gives desktop and narrow screens separate search controls', function () {
+     $user = User::factory()->create();
+ 
+     $this->actingAs($user)
+@@ -334,6 +335,8 @@
+         ->assertOk()
+         ->assertSee(__('main.home_search_placeholder'), false)
+         ->assertSeeHtml('id="customer-home-package-search-input"')
++        ->assertSeeHtml('id="desktop-customer-store-search-input"')
++        ->assertSeeHtml('data-test="desktop-customer-store-search"')
+         ->assertSeeHtml('data-search-size="hero"')
+         ->assertSeeHtml('data-test="customer-home-shopping-lead"')
+         ->assertDontSee('data-test="mobile-search-toggle"', false)
+@@ -364,7 +367,7 @@
+ 
+     expect($html)
+         ->toContain('id="customer-home-main"')
+-        ->toContain('class="sr-only">'.e(__('main.homepage')))
++        ->toContain(e(__('main.storefront_store')).'</h1>')
+         ->toContain('id="customer-home-frequently-ordered-heading"')
+         ->toContain('id="customer-home-categories-heading"')
+         ->toContain('id="customer-home-packages-heading"')
+-- 
+2.56.1
+

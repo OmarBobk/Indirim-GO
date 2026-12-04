@@ -8,6 +8,8 @@ use App\Support\StorefrontShell;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Str;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
@@ -112,6 +114,48 @@ test('wallet page marks wallet bottom nav item active', function () {
 
     expect($wallet)->not->toBeNull()
         ->and($wallet['active'])->toBeTrue();
+});
+
+test('desktop account menu lists frequent destinations before quieter tools', function () {
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    $menu = StorefrontShell::desktopAccountMenu();
+
+    expect(collect($menu['primary'])->pluck('key')->all())->toBe(['account', 'orders', 'wallet', 'profile'])
+        ->and(collect($menu['secondary'])->pluck('key')->all())->toContain('contact')
+        ->and(collect($menu['primary'])->pluck('key')->merge(collect($menu['secondary'])->pluck('key')))->not->toContain('activity', 'dashboard');
+
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertSee('data-test="desktop-account-menu"', false)
+        ->assertSee('data-test="desktop-account-link-account"', false)
+        ->assertSee('data-test="desktop-account-link-orders"', false)
+        ->assertSee('data-test="desktop-account-link-wallet"', false)
+        ->assertSee('data-test="desktop-account-link-profile"', false)
+        ->assertSee('data-test="storefront-browse-nav"', false)
+        ->assertDontSee('data-test="desktop-account-link-dashboard"', false)
+        ->assertDontSee('data-test="desktop-account-link-activity"', false);
+});
+
+test('desktop account menu includes the dashboard for staff who can open it', function () {
+    $role = Role::firstOrCreate(['name' => 'admin']);
+    $role->givePermissionTo([
+        Permission::firstOrCreate(['name' => 'view_dashboard']),
+    ]);
+
+    $admin = User::factory()->create();
+    $admin->assignRole($role);
+    $this->actingAs($admin);
+
+    $menu = StorefrontShell::desktopAccountMenu();
+
+    expect(collect($menu['primary'])->pluck('key')->all())->toBe(['account', 'orders', 'wallet', 'profile', 'dashboard']);
+
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertSee('data-test="desktop-account-link-dashboard"', false)
+        ->assertSee('data-test="storefront-browse-nav"', false);
 });
 
 test('account hub marks account bottom nav active', function () {
