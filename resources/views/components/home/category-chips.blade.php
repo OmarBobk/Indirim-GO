@@ -5,7 +5,7 @@
 
 @php
     $scrollToSearch = "
-        const el = document.getElementById('customer-home-package-search-input');
+        const el = document.getElementById(window.matchMedia('(min-width: 1024px)').matches ? 'desktop-customer-store-search-input' : 'customer-home-package-search-input');
         if (! el) { return; }
         const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
@@ -19,18 +19,31 @@
     data-test="customer-home-category-chips"
     aria-labelledby="customer-home-categories-heading"
     aria-describedby="customer-home-categories-hint"
+    x-data="{ showAll: false }"
 >
-    <div class="space-y-2.5 sm:space-y-3">
-        <div class="min-w-0">
+    <div class="space-y-2.5 sm:space-y-3 lg:flex lg:items-center lg:gap-4 lg:space-y-0">
+        <div class="flex min-w-0 items-center justify-between gap-2">
             <h2
                 id="customer-home-categories-heading"
                 class="text-base font-semibold tracking-tight text-pretty text-zinc-900 dark:text-zinc-50 sm:text-lg"
             >
                 {{ __('messages.categories') }}
             </h2>
+            @if (count($categories) > 2)
+                <button type="button" x-cloak
+                    class="customer-store-category-toggle inline-flex min-h-11 items-center gap-1 rounded-lg text-sm font-semibold lg:hidden"
+                    x-on:click="showAll = !showAll"
+                    x-bind:aria-expanded="showAll.toString()"
+                    aria-expanded="false"
+                    aria-controls="customer-home-category-options"
+                    data-test="customer-home-more-categories">
+                    <span x-text="showAll ? @js(__('main.storefront_fewer_categories')) : @js(__('main.storefront_more_categories'))">{{ __('main.storefront_more_categories') }}</span>
+                    <flux:icon icon="chevron-down" class="size-4" aria-hidden="true" x-bind:class="{ 'rotate-180': showAll }" />
+                </button>
+            @endif
             <p
                 id="customer-home-categories-hint"
-                class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400 sm:text-sm"
+                class="sr-only"
             >
                 {{ __('main.home_browse_hint') }}
             </p>
@@ -69,37 +82,40 @@
                 </div>
             </div>
         @else
-            {{-- Soft tray invites tap; wrap on large screens so nothing is hidden. No edge-fade: it reads as a stuck shadow bar while swiping. --}}
             <div
-                class="rounded-2xl bg-zinc-50/90 p-2.5 sm:p-3 dark:bg-zinc-800/50"
+                class="min-w-0 flex-1"
                 data-test="customer-home-category-rail"
             >
                 <div
                     role="navigation"
                     aria-label="{{ __('messages.categories') }}"
-                    class="-mx-0.5 flex gap-2 overflow-x-auto px-0.5 pb-0.5 scrollbar-hide snap-x snap-proximity scroll-ps-0.5 sm:gap-2.5 lg:flex-wrap lg:gap-3 lg:overflow-visible lg:snap-none"
+                    class="flex flex-wrap gap-2 sm:gap-2.5 lg:gap-3"
+                    id="customer-home-category-options"
                     data-test="customer-home-category-scroller"
                 >
+                    <a href="#homepage-section-of-packages" aria-current="true"
+                       class="customer-store-chip flex min-h-11 max-w-full items-center rounded-full border px-3.5 text-sm font-semibold lg:min-h-9 lg:rounded-lg"
+                       data-test="customer-home-all-categories">
+                        {{ __('main.storefront_all_categories') }}
+                    </a>
                     @foreach ($categories as $category)
+                        @php
+                            $categoryLabel = preg_replace('/^قسم\s+/u', '', $category['name']);
+                            $categoryLabel = $categoryLabel === 'الإشتراكات' ? 'الاشتراكات' : $categoryLabel;
+                        @endphp
                         <a
                             href="{{ route('categories.show', ['category' => $category['slug']]) }}"
                             wire:navigate
                             wire:key="home-cat-chip-{{ $category['id'] }}"
-                            class="inline-flex min-h-11 shrink-0 snap-start items-center gap-2.5 rounded-full border border-zinc-200/90 bg-white py-2 ps-2 pe-3.5 text-sm font-medium text-zinc-800 shadow-sm transition-[border-color,box-shadow,transform] hover:border-(--color-accent) hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent) active:scale-[0.98] active:border-(--color-accent) motion-reduce:transition-none motion-reduce:active:scale-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+                            class="customer-store-chip inline-flex min-h-11 max-w-full items-center rounded-full border border-zinc-200/90 bg-white px-3 py-2 text-sm font-medium text-zinc-800 shadow-sm transition-[border-color,box-shadow,transform] hover:border-(--color-accent) hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent) active:scale-[0.98] active:border-(--color-accent) motion-reduce:transition-none motion-reduce:active:scale-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 lg:min-h-9 lg:rounded-lg lg:px-3 lg:py-1.5 lg:shadow-none"
+                            @if ($loop->index >= 2)
+                                x-bind:data-mobile-category-collapsed="showAll ? null : ''"
+                            @endif
                             data-test="customer-home-category-chip"
                             data-event="home-category-chip"
                             title="{{ $category['name'] }}"
                         >
-                            <img
-                                src="{{ $category['image'] }}"
-                                alt=""
-                                class="size-8 rounded-full object-cover"
-                                width="32"
-                                height="32"
-                                loading="lazy"
-                                decoding="async"
-                            />
-                            <span class="max-w-[10rem] truncate">{{ $category['name'] }}</span>
+                            <bdi class="min-w-0 [overflow-wrap:anywhere]">{{ $categoryLabel }}</bdi>
                         </a>
                     @endforeach
                 </div>

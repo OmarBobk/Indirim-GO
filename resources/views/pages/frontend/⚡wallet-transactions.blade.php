@@ -247,19 +247,14 @@ new #[Layout('layouts::frontend')] class extends Component
     $presented = $this->presented;
 @endphp
 
-<x-storefront.page
-    width="work"
-    data-test="wallet-transactions-page"
-    data-financial-surface="ledger"
-    aria-busy="{{ $this->isBusy ? 'true' : 'false' }}"
->
-    <div class="storefront-section-stack" data-test="financial-ledger">
-        <x-storefront.page-header
-            :title="__('messages.financial_ledger_title')"
-            :description="__('messages.financial_ledger_subtitle')"
-            :show-back="true"
-            :back-fallback="route('wallet')"
-        />
+<main class="storefront-page storefront-page--browse customer-store customer-inner-page customer-wallet mx-auto w-full"
+      data-test="wallet-transactions-page" data-financial-surface="ledger" aria-busy="{{ $this->isBusy ? 'true' : 'false' }}">
+    <x-home.desktop-nav />
+    <div class="customer-inner-content storefront-section-stack" data-test="financial-ledger">
+        <header class="space-y-1">
+            <h1 class="customer-store-title text-2xl font-bold lg:text-3xl">{{ __('messages.financial_ledger_title') }}</h1>
+            <p class="customer-page-muted hidden text-sm sm:block">{{ __('messages.financial_ledger_subtitle') }}</p>
+        </header>
 
         <x-wallet.financial-centre-nav active="transactions" />
 
@@ -304,4 +299,4 @@ new #[Layout('layouts::frontend')] class extends Component
             @endif
         </section>
     </div>
-</x-storefront.page>
+</main>

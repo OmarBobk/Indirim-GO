@@ -8,8 +8,12 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 test('contact page is accessible by anyone', function () {
+    WebsiteSetting::instance()->update(['contact_email' => 'support@example.test']);
+
     $this->get(route('contact'))
         ->assertOk()
+        ->assertDontSee('data-test="customer-store-desktop-nav"', false)
+        ->assertDontSee('data-test="contact-orders"', false)
         ->assertSee(__('main.contact_us'))
         ->assertSee(__('messages.send_us_a_message'))
         ->assertSee(__('messages.name'))
@@ -61,7 +65,9 @@ test('contact form submission sends email when contact email is configured', fun
         ->set('subject', 'Question')
         ->set('message', 'Hello, I have a question.')
         ->call('submit')
-        ->assertHasNoErrors();
+        ->assertHasNoErrors()
+        ->assertSeeHtml('data-test="contact-sent"')
+        ->assertSet('message', '');
 
     Mail::assertSent(\App\Mail\ContactFormMail::class, function ($mail) {
         return $mail->senderName === 'John Doe'
@@ -72,7 +78,13 @@ test('contact form submission sends email when contact email is configured', fun
 });
 
 test('contact form shows error when contact email is not configured', function () {
-    WebsiteSetting::instance()->update(['contact_email' => null]);
+    Mail::fake();
+    WebsiteSetting::instance()->update(['contact_email' => null, 'primary_phone' => '+90 555 010 0101']);
+
+    $this->get(route('contact'))->assertOk()
+        ->assertSeeHtml('data-test="contact-unavailable"')
+        ->assertSee('tel:+905550100101')
+        ->assertDontSeeHtml('data-test="contact-submit"');
 
     Livewire::test('pages::frontend.contact')
         ->set('name', 'John')
@@ -81,4 +93,14 @@ test('contact form shows error when contact email is not configured', function (
         ->set('message', 'Message body')
         ->call('submit')
         ->assertHasErrors('form');
+
+    Mail::assertNothingSent();
+});
+
+
+test('contact email renders through the configured mail template', function () {
+    $html = (new \App\Mail\ContactFormMail('Jane', 'jane@example.test', 'Order question', 'Help with test order'))
+        ->render();
+
+    expect($html)->toContain('Jane', 'Order question', 'Help with test order');
 });

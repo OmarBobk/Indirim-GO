@@ -21,7 +21,7 @@
     data-activity-id="{{ $item['stable_key'] ?? '' }}"
     data-unread="{{ $isUnread ? 'true' : 'false' }}"
 >
-    <div class="flex items-start gap-3">
+    <div class="customer-activity-layout grid items-start gap-x-3 gap-y-0.5">
         <div
             class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
             aria-hidden="true"
@@ -29,7 +29,7 @@
             <flux:icon :icon="$item['icon'] ?? 'bell'" class="size-5" />
         </div>
 
-        <div class="min-w-0 flex-1">
+        <div class="min-w-0 break-words">
             <div class="flex flex-wrap items-center gap-2">
                 <flux:heading size="sm" class="storefront-type-section text-zinc-900 dark:text-zinc-100">
                     {{ $item['title'] ?? '' }}
@@ -83,10 +83,11 @@
             </div>
         </div>
 
-        <div class="flex shrink-0 flex-col items-end gap-1">
+        <div class="customer-activity-actions flex flex-wrap items-center gap-1 empty:hidden">
             @if ($hasCta && $notificationId)
                 <flux:button
                     size="sm"
+                    class="customer-workspace-back min-h-11 whitespace-normal text-start"
                     variant="ghost"
                     icon="arrow-top-right-on-square"
                     :href="$href"
@@ -99,6 +100,7 @@
             @elseif ($hasCta)
                 <flux:button
                     size="sm"
+                    class="customer-workspace-back min-h-11 whitespace-normal text-start"
                     variant="ghost"
                     icon="arrow-top-right-on-square"
                     :href="$href"
@@ -110,6 +112,7 @@
             @elseif ($notificationId && $isUnread)
                 <flux:button
                     size="sm"
+                    class="customer-workspace-back min-h-11 whitespace-normal text-start"
                     variant="ghost"
                     wire:click="markAsRead('{{ $notificationId }}')"
                     data-test="activity-item-mark-read"

@@ -49,146 +49,74 @@ new #[Layout('layouts::frontend')] class extends Component
 };
 ?>
 
-<div class="storefront-page storefront-page--browse mx-auto flex w-full flex-col gap-5" x-data="{ viewMode: 'grid' }" data-storefront-page="browse">
-    <section class="storefront-card storefront-card--pad-none overflow-hidden">
-        <div class="relative">
-            <div class="sm:aspect-[16/4] w-full overflow-hidden bg-zinc-100 dark:bg-zinc-900">
-                <img
-                    src="{{ filled($category->image) ? asset($category->image) : $placeholderImage }}"
-                    alt="{{ $category->name }}"
-                    class="h-full w-full object-cover"
-                    loading="lazy"
-                    decoding="async"
-                    onerror="this.onerror=null; this.src='{{ $placeholderImage }}';"
-                />
-            </div>
-            <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/40 to-transparent"></div>
+<main @class(['storefront-page storefront-page--browse mx-auto w-full', 'customer-store customer-inner-page' => auth()->check()])
+      x-data="{ viewMode: 'grid' }" data-storefront-page="browse" data-test="category-page">
+    @auth <x-home.desktop-nav /> @endauth
 
-            <div class="absolute inset-x-0 top-0 p-3 sm:p-4">
-                <nav class="flex flex-wrap items-center gap-2 text-[11px] font-medium text-white/90 sm:text-xs" aria-label="{{ __('main.breadcrumb_categories') }}">
-                    <a href="{{ route('home') }}" wire:navigate class="rounded-full border border-white/35 bg-black/35 px-2.5 py-1 backdrop-blur-sm transition hover:border-white/55 hover:bg-black/45">
-                        {{ __('main.breadcrumb_home') }}
+    <div class="customer-inner-content space-y-5">
+        <header class="space-y-2">
+            <nav aria-label="{{ __('main.breadcrumb_categories') }}" class="customer-page-muted flex flex-wrap items-baseline gap-2 text-sm">
+                <a href="{{ route('home') }}" wire:navigate class="hover:underline">{{ __('main.breadcrumb_home') }}</a>
+                <span aria-hidden="true">/</span>
+                <span>{{ __('main.breadcrumb_categories') }}</span>
+            </nav>
+            <h1 class="customer-store-title text-2xl font-bold lg:text-3xl"><bdi>{{ $category->name }}</bdi></h1>
+            <p class="customer-page-muted text-sm">{{ __('main.storefront_catalog_help') }}</p>
+        </header>
+
+        <section class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="customer-store-chip rounded-lg border px-3 py-2 text-sm font-semibold" aria-current="page">{{ $category->name }}</span>
+                    <a href="{{ route('home') }}#customer-home-browse" wire:navigate class="customer-store-secondary inline-flex min-h-11 items-center rounded-lg border px-3 text-sm font-semibold">
+                        {{ __('main.storefront_all_categories') }}
                     </a>
-                    <span class="text-white/50" aria-hidden="true">/</span>
-                    <span class="rounded-full border border-white/35 bg-black/35 px-2.5 py-1 backdrop-blur-sm">
-                        {{ __('main.breadcrumb_categories') }}
-                    </span>
-                    <span class="text-white/50" aria-hidden="true">/</span>
-                    <span class="max-w-[12rem] truncate rounded-full border border-white/35 bg-black/35 px-2.5 py-1 backdrop-blur-sm sm:max-w-[18rem]">
-                        {{ $category->name }}
-                    </span>
-                    @if ($this->packages->isNotEmpty())
-                        <span
-                            class="inline-flex items-center rounded-full border border-white/45 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm backdrop-blur-sm sm:text-xs"
-                            data-test="category-page-package-count-chip"
-                        >
-                            {{ __('main.category_packages_count', ['count' => $this->packages->count()]) }}
-                        </span>
-                    @endif
-                </nav>
-            </div>
-
-            <div class="absolute inset-x-0 bottom-0 p-4 sm:p-6">
-                <div class="flex flex-wrap items-end justify-between gap-3">
-                    <div class="space-y-1">
-                        <flux:text class="text-xs font-semibold tracking-[0.2em] text-white/80 uppercase">
-                            {{ __('messages.categories') }}
-                        </flux:text>
-                        <flux:heading size="xl" class="text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.65)]">
-                            {{ $category->name }}
-                        </flux:heading>
-                    </div>
-
-                    <div class="inline-flex items-center gap-1 rounded-full border border-white/30 bg-white/10 p-1 backdrop-blur-sm">
-                        <button
-                            type="button"
-                            class="rounded-full px-3 py-1 text-xs font-medium text-white/85 transition hover:text-white"
-                            x-on:click="viewMode = 'grid'"
-                            x-bind:class="viewMode === 'grid' ? 'bg-white/20 text-white' : ''"
-                        >
-                            {{ __('main.view_mode_grid') }}
-                        </button>
-                        <button
-                            type="button"
-                            class="rounded-full px-3 py-1 text-xs font-medium text-white/85 transition hover:text-white"
-                            x-on:click="viewMode = 'list'"
-                            x-bind:class="viewMode === 'list' ? 'bg-white/20 text-white' : ''"
-                        >
-                            {{ __('main.view_mode_list') }}
-                        </button>
-                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="customer-page-muted text-sm" data-test="category-page-package-count-chip">{{ __('main.category_packages_count', ['count' => $this->packages->count()]) }}</span>
+                    <button type="button" class="customer-view-toggle min-h-11 rounded-lg border px-3 text-sm" x-bind:aria-pressed="(viewMode === 'grid').toString()" x-on:click="viewMode = 'grid'">{{ __('main.view_mode_grid') }}</button>
+                    <button type="button" class="customer-view-toggle min-h-11 rounded-lg border px-3 text-sm" x-bind:aria-pressed="(viewMode === 'list').toString()" x-on:click="viewMode = 'list'">{{ __('main.view_mode_list') }}</button>
                 </div>
             </div>
-        </div>
-    </section>
-
-    <section class="storefront-card storefront-card--pad-md">
-        <div class="mb-4 flex items-center justify-between gap-3">
-            <flux:heading size="lg" class="text-zinc-900 dark:text-zinc-100">
-                {{ __('messages.packages') }}
-            </flux:heading>
-            <a
-                href="{{ route('home') }}"
-                wire:navigate
-                class="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 transition hover:border-accent hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-            >
-                <flux:icon icon="arrow-left" class="size-3 rtl:rotate-180" />
-                {{ __('main.homepage') }}
-            </a>
-        </div>
 
         @if ($this->packages->isEmpty())
             <div class="rounded-xl border border-dashed border-zinc-200 p-6 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
                 {{ __('messages.no_packages_yet') }}
             </div>
         @else
-            <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 lg:grid-cols-4" x-show="viewMode === 'grid'">
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-6" x-show="viewMode === 'grid'" data-test="category-package-grid">
                 @foreach ($this->packages as $package)
                     <button
                         type="button"
                         wire:key="category-grid-package-{{ $package['id'] }}"
-                        x-on:click="$dispatch('open-package-overlay', { packageId: {{ $package['id'] }} })"
-                        class="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white text-start text-zinc-900 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent) dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-accent"
+                        data-package-name="{{ $package['name'] }}"
+                        x-on:click="$dispatch('open-package-overlay', { packageId: {{ $package['id'] }}, packageName: $el.dataset.packageName })"
+                        class="customer-store-tile group flex cursor-pointer flex-col items-center overflow-hidden rounded-xl border border-zinc-200 bg-white text-start text-zinc-900 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent) dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-accent"
                     >
-                        <div class="aspect-[4/3] w-full overflow-hidden bg-zinc-100 dark:bg-zinc-900">
-                            <img
-                                src="{{ $package['image'] }}"
-                                alt="{{ $package['name'] }}"
-                                class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
-                                loading="lazy"
-                                decoding="async"
-                                onerror="this.onerror=null; this.src='{{ $placeholderImage }}';"
-                            />
+                        <div class="customer-mobile-catalog-art mt-3 aspect-square w-[70%] max-w-28 overflow-hidden rounded-2xl">
+                            <x-storefront.catalog-image :src="$package['image']" class="rounded-2xl" />
                         </div>
-                        <div class="flex flex-1 flex-col gap-1 px-3 pb-3 pt-2">
-                            <div class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                                {{ $package['name'] }}
-                            </div>
+                        <div class="flex flex-1 flex-col gap-1 px-3 pb-3 pt-2 text-center">
+                            <bdi class="text-sm font-semibold [overflow-wrap:anywhere]">{{ $package['name'] }}</bdi>
                             <div class="text-xs text-zinc-500 dark:text-zinc-400">
-                                {{ $package['products_count'] }} {{ __('messages.products') }}
+                                {{ trans_choice('main.storefront_option_count', $package['products_count']) }}
                             </div>
                         </div>
                     </button>
                 @endforeach
             </div>
 
-            <div class="space-y-2" x-show="viewMode === 'list'" x-cloak>
+            <div class="space-y-2" x-show="viewMode === 'list'" data-test="category-package-list" x-cloak>
                 @foreach ($this->packages as $package)
                     <button
                         type="button"
                         wire:key="category-list-package-{{ $package['id'] }}"
-                        x-on:click="$dispatch('open-package-overlay', { packageId: {{ $package['id'] }} })"
-                        class="group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3 text-start shadow-sm transition hover:border-accent hover:shadow-md dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-accent"
+                        data-package-name="{{ $package['name'] }}"
+                        x-on:click="$dispatch('open-package-overlay', { packageId: {{ $package['id'] }}, packageName: $el.dataset.packageName })"
+                        class="customer-store-tile group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3 text-start shadow-sm transition hover:border-accent hover:shadow-md dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-accent"
                     >
                         <div class="size-14 shrink-0 overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-900">
-                            <img
-                                src="{{ $package['image'] }}"
-                                alt="{{ $package['name'] }}"
-                                class="h-full w-full object-cover"
-                                loading="lazy"
-                                decoding="async"
-                                onerror="this.onerror=null; this.src='{{ $placeholderImage }}';"
-                            />
+                            <x-storefront.catalog-image :src="$package['image']" class="rounded-2xl" />
                         </div>
                         <div class="min-w-0 flex-1">
                             <div class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -197,12 +125,12 @@ new #[Layout('layouts::frontend')] class extends Component
 
                         </div>
                         <div class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
-                            {{ $package['products_count'] }} {{ __('messages.products') }}
+                            {{ trans_choice('main.storefront_option_count', $package['products_count']) }}
                         </div>
                     </button>
                 @endforeach
             </div>
         @endif
-    </section>
-
-</div>
+        </section>
+    </div>
+</main>

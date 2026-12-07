@@ -32,7 +32,7 @@ it('requires authentication and shows financial centre navigation', function ():
         ->assertSeeHtml('aria-current="page"');
 });
 
-it('renders empty ledger with top-ups and refunds nav', function (): void {
+it('renders empty ledger with top-up navigation but no link to retired refund workspace', function (): void {
     $user = User::factory()->create();
     Wallet::forUser($user);
 
@@ -40,7 +40,7 @@ it('renders empty ledger with top-ups and refunds nav', function (): void {
         ->test('pages::frontend.wallet-transactions')
         ->assertSeeHtml('data-test="financial-ledger-empty"')
         ->assertSeeHtml('data-test="financial-nav-topups"')
-        ->assertSeeHtml('data-test="financial-nav-refunds"');
+        ->assertDontSeeHtml('data-test="financial-nav-refunds"');
 });
 
 it('synchronises filters in the url and resets page', function (): void {
@@ -69,6 +69,11 @@ it('synchronises filters in the url and resets page', function (): void {
         ->set('search', 'WTX-0000000021')
         ->assertSet('search', 'WTX-0000000021')
         ->assertSee('WTX-0000000021')
+        ->assertSeeHtml('data-test="ledger-filters-toggle"')
+        ->assertSeeHtml('data-test="ledger-remove-direction"')
+        ->set('direction', 'all')
+        ->assertSet('search', 'WTX-0000000021')
+        ->assertDontSeeHtml('data-test="ledger-remove-direction"')
         ->call('clearFilters')
         ->assertSet('direction', 'all')
         ->assertSet('search', '');

@@ -4,6 +4,7 @@ use Livewire\Component;
 
 new class extends Component
 {
+    public bool $showCurrentName = false;
 };
 ?>
 
@@ -13,8 +14,15 @@ new class extends Component
 
 <div>
     <flux:dropdown>
-        <flux:button variant="ghost" size="sm" icon="language" class="w-auto justify-center sm:w-full sm:justify-start" icon:trailing="chevron-down">
-            <span class="hidden sm:inline">{{ __('messages.language') }}</span>
+        <flux:button variant="ghost" size="sm" icon="language"
+            :class="$showCurrentName ? 'min-h-11' : 'w-auto justify-center sm:w-full sm:justify-start'"
+            aria-label="{{ __('messages.language') }}: {{ $currentLocale === 'ar' ? __('messages.arabic') : __('messages.english') }}"
+            icon:trailing="chevron-down">
+            @if ($showCurrentName)
+                <span>{{ $currentLocale === 'ar' ? __('messages.arabic') : __('messages.english') }}</span>
+            @else
+                <span class="hidden sm:inline">{{ __('messages.language') }}</span>
+            @endif
         </flux:button>
 
         <flux:menu>

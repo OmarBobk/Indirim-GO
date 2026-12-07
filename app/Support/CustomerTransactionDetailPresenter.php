@@ -38,9 +38,7 @@ final class CustomerTransactionDetailPresenter
             && $detail->paymentMethodName === null
             && ($detail->isIntegrityAnomaly || $detail->sourceDestination === null);
 
-        $sourceHref = $detail->sourceDestination !== null
-            ? FinancialDestinationResolver::href($detail->sourceDestination)
-            : null;
+        $sourceHref = FinancialDestinationResolver::historySourceHref($detail->sourceDestination);
 
         return [
             'stable_key' => $detail->stableKey,

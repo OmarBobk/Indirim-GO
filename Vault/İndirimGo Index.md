@@ -51,6 +51,10 @@ Central map for indirimGo knowledge. Use this vault with [[Ask → Plan → Agen
 - [[Mobile M3.3 — Local Purchase Integration]] — Omar-accepted local Android purchase walkthrough (`http://10.0.2.2:8000/api/v1`)
 - Next architecture candidate (not started): **Mobile M4.0 — Orders and Fulfillment Status Architecture Audit**
 
+## Features
+
+- [[Desktop Customer Storefront]] — first desktop web storefront batch
+
 ## Workflow
 
 1. Create a note from [[Templates/Feature Brief]] (or duplicate an existing feature note).

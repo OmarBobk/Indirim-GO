@@ -28,6 +28,30 @@ final class BuyNowClientPricingContext
      */
     public static function build(User $user, Product $product): array
     {
+        return self::forProduct(self::forUser($user), $product);
+    }
+
+    /**
+     * Build the same estimate context for every custom row, resolving role, tier,
+     * and pricing rules only once for this user and this request.
+     *
+     * @param  iterable<Product>  $products
+     */
+    public static function buildForProducts(User $user, iterable $products): array
+    {
+        $shared = null;
+        $result = [];
+
+        foreach ($products as $product) {
+            $shared ??= self::forUser($user);
+            $result[$product->id] = self::forProduct($shared, $product);
+        }
+
+        return $result;
+    }
+
+    private static function forUser(User $user): array
+    {
         $userRules = UserPricingRule::query()
             ->where('user_id', $user->id)
             ->where('is_active', true)
@@ -63,18 +87,22 @@ final class BuyNowClientPricingContext
             }
         }
 
-        $entry = $product->entry_price !== null ? (float) $product->entry_price : null;
-        $clientPricable = $entry !== null
-            && $entry > 0
-            && $rules !== [];
-
         return [
-            'client_pricable' => $clientPricable,
-            'entry_price_per_unit' => $entry,
             'rules' => $rules,
             'use_wholesale' => $user->hasRole('salesperson'),
             'loyalty_discount_percent' => $loyaltyDiscount,
             'uses_user_pricing' => $usesUserPricing,
+        ];
+    }
+
+    private static function forProduct(array $shared, Product $product): array
+    {
+        $entry = $product->entry_price !== null ? (float) $product->entry_price : null;
+
+        return [
+            'client_pricable' => $entry !== null && $entry > 0 && $shared['rules'] !== [],
+            'entry_price_per_unit' => $entry,
+            ...$shared,
         ];
     }
 

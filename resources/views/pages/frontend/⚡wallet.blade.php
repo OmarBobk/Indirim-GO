@@ -146,7 +146,7 @@ new #[Layout('layouts::frontend')] class extends Component
             ->where('wallet_id', $this->wallet->id)
             ->with('reference')
             ->latest('created_at')
-            ->limit(100)
+            ->limit(5)
             ->get();
 
         $orderIds = $transactions
@@ -322,8 +322,15 @@ new #[Layout('layouts::frontend')] class extends Component
     $pricesVisible = \App\Models\WebsiteSetting::getPricesVisible();
 @endphp
 
-<x-storefront.page width="work" data-test="wallet-page">
-    <div class="storefront-section-stack">
+<main class="storefront-page storefront-page--browse customer-store customer-inner-page customer-wallet mx-auto w-full" data-test="wallet-page">
+    <x-home.desktop-nav />
+    <div class="customer-inner-content storefront-section-stack">
+        <header class="space-y-1">
+            <h1 class="customer-store-title text-2xl font-bold lg:text-3xl">{{ __('messages.financial_overview_title') }}</h1>
+            <p class="customer-page-muted text-sm">{{ __('messages.financial_overview_subtitle') }}</p>
+        </header>
+
+        <x-wallet.financial-centre-nav active="overview" />
         @if (($resumeUrl = \App\Support\PurchaseResumeIntent::resumeUrl()) !== null)
             <flux:callout variant="subtle" icon="arrow-path" data-test="purchase-resume-banner">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -350,21 +357,8 @@ new #[Layout('layouts::frontend')] class extends Component
             </flux:callout>
         @endif
 
-        @if ($this->loyaltyCurrentTierConfig !== null)
-            <x-loyalty.tier-card
-                :current-tier-name="auth()->user()?->loyalty_tier?->value ?? 'bronze'"
-                :discount-percent="(float) $this->loyaltyCurrentTierConfig->discount_percentage"
-                :rolling-spend="$this->loyaltyRollingSpend"
-                :next-tier-name="$this->loyaltyNextTier?->name"
-                :next-tier-min-spend="$this->loyaltyNextTier ? (float) $this->loyaltyNextTier->min_spend : null"
-                :amount-to-next="$this->loyaltyAmountToNextTier"
-                :progress-percent="$this->loyaltyProgressPercent"
-                :window-days="\App\Models\LoyaltySetting::getRollingWindowDays()"
-                layout="full"
-            />
-        @endif
-
         <x-wallet.money-summary
+            class="customer-wallet-summary"
             :wallet="$wallet"
             :money="$money"
             :prices-visible="$pricesVisible"
@@ -392,7 +386,7 @@ new #[Layout('layouts::frontend')] class extends Component
                             {{ __('messages.wallet_topup_pending_banner') }}
                         </flux:text>
                         <flux:text class="text-sm text-zinc-600 dark:text-zinc-400">
-                            @if(\App\Models\WebsiteSetting::getPricesVisible())
+                            @if ($pricesVisible)
                                 {{ $money->format((float) $this->pendingTopupRequest->amount, (string) $this->pendingTopupRequest->currency, 2) }}
                             @endif
                             · {{ __('messages.pending') }}
@@ -402,32 +396,32 @@ new #[Layout('layouts::frontend')] class extends Component
             </flux:callout>
         @endif
 
-        @if ($this->topupRequests->isNotEmpty())
-            <section class="storefront-card storefront-card--pad-md">
+        <div class="customer-wallet-panels">
+            <section class="storefront-card storefront-card--pad-md min-w-0">
                 <flux:heading size="lg" class="text-zinc-900 dark:text-zinc-100">
                     {{ __('messages.topup_requests') }}
                 </flux:heading>
                 <div class="mt-4 space-y-3">
-                    @foreach ($this->topupRequests as $topupRequest)
+                    @forelse ($this->topupRequests->take(3) as $topupRequest)
                         @php
                             $statusColor = \App\Support\CustomerStatusPresentation::badgeColor(
                                 (string) ($topupRequest->status?->value ?? $topupRequest->status)
                             );
                         @endphp
-                        <div class="flex items-center justify-between gap-3 rounded-xl border border-zinc-100 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800/60">
+                        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-100 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800/60">
                             <div>
                                 <div class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                                    @if(\App\Models\WebsiteSetting::getPricesVisible())
+                                    @if ($pricesVisible)
                                         {{ $money->format((float) $topupRequest->amount, (string) $topupRequest->currency, 2) }}
                                     @else
                                         —
                                     @endif
                                 </div>
                                 <div class="text-xs text-zinc-500 dark:text-zinc-400">
-                                    {{ $topupRequest->created_at?->format('M d, Y') ?? '—' }}
+                                    {{ $topupRequest->created_at?->translatedFormat('j M Y') ?? '—' }}
                                 </div>
                             </div>
-                            <div class="flex items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-2">
                                 @if ($topupRequest->proofs->isNotEmpty())
                                     <flux:button
                                         as="a"
@@ -445,167 +439,123 @@ new #[Layout('layouts::frontend')] class extends Component
                                 </flux:badge>
                             </div>
                         </div>
-                    @endforeach
+                    @empty
+                        <p class="customer-page-muted text-sm">{{ __('messages.wallet_no_recent_topups') }}</p>
+                    @endforelse
                 </div>
+                <a href="{{ route('wallet.topups.index') }}" wire:navigate class="customer-wallet-link mt-2">{{ __('messages.financial_track_topups') }}</a>
             </section>
-        @endif
 
-        <section class="storefront-card storefront-card--pad-md">
-            <flux:heading size="lg" class="text-zinc-900 dark:text-zinc-100">
-                {{ __('messages.wallet_transactions') }}
-            </flux:heading>
+            <section class="storefront-card storefront-card--pad-md min-w-0">
+                <flux:heading size="lg" class="text-zinc-900 dark:text-zinc-100">
+                    {{ __('messages.financial_recent_heading') }}
+                </flux:heading>
 
-            <div class="mt-4">
-                @if ($this->walletTransactions->isEmpty())
-                    <div class="flex flex-col items-center justify-center gap-3 rounded-xl border border-zinc-100 px-6 py-12 text-center dark:border-zinc-800">
-                        <flux:heading size="sm" class="text-zinc-900 dark:text-zinc-100">
-                            {{ __('messages.no_wallet_transactions') }}
-                        </flux:heading>
-                        <flux:text class="text-zinc-600 dark:text-zinc-400">
-                            {{ __('messages.no_wallet_transactions_hint') }}
-                        </flux:text>
-                        @unless ($this->hasPendingTopup)
-                            <flux:button
-                                as="a"
-                                href="{{ route('wallet.topup') }}"
-                                wire:navigate
-                                variant="primary"
-                                size="sm"
-                                class="!bg-accent !text-accent-foreground hover:!bg-accent-hover"
-                            >
-                                {{ __('messages.wallet_add_funds') }}
-                            </flux:button>
-                        @endunless
-                    </div>
-                @else
-                    <div class="grid gap-3 sm:hidden" role="list" aria-label="{{ __('messages.wallet_transactions') }}">
-                        @foreach ($this->walletTransactions as $transaction)
-                            @php
-                                $typeLabel = match ($transaction->type) {
-                                    WalletTransactionType::Topup => __('messages.wallet_transaction_type_topup'),
-                                    WalletTransactionType::Purchase => __('messages.wallet_transaction_type_purchase'),
-                                    WalletTransactionType::Refund => __('messages.wallet_transaction_type_refund'),
-                                    WalletTransactionType::Adjustment => __('messages.wallet_transaction_type_adjustment'),
-                                    WalletTransactionType::Settlement => __('messages.wallet_transaction_type_settlement'),
-                                    WalletTransactionType::CommissionCredit => __('messages.wallet_transaction_type_commission_credit'),
-                                    default => $transaction->type->value,
-                                };
-                                $directionLabel = $transaction->direction === WalletTransactionDirection::Credit
-                                    ? __('messages.credit')
-                                    : __('messages.debit');
-                                $directionColor = $transaction->direction === WalletTransactionDirection::Credit ? 'green' : 'red';
-                                $details = $this->transactionDetails($transaction);
-                                $note = data_get($transaction->meta, 'note');
-                                $borderColor = $transaction->direction === WalletTransactionDirection::Credit
-                                    ? 'border-s-emerald-500 dark:border-s-emerald-600'
-                                    : 'border-s-red-700 dark:border-s-red-800';
-                                $amountColor = $transaction->direction === WalletTransactionDirection::Credit
-                                    ? 'text-emerald-600 dark:text-emerald-400'
-                                    : 'text-red-700 dark:text-red-400';
-                            @endphp
-                            <article
-                                class="relative flex flex-col gap-3 rounded-xl border border-zinc-200 border-s-4 {{ $borderColor }} bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900"
-                                role="listitem"
-                            >
-                                <div class="flex items-center justify-between gap-3">
-                                    <span class="text-xl font-bold tabular-nums {{ $amountColor }}" dir="ltr">
-                                        @if(\App\Models\WebsiteSetting::getPricesVisible())
-                                            {{ $transaction->direction === WalletTransactionDirection::Credit ? '+' : '−' }}{{ $money->format((float) $transaction->amount, 'USD', 2) }}
-                                        @else
-                                            —
-                                        @endif
-                                    </span>
-                                    <div class="flex shrink-0 items-center gap-2">
-                                        <flux:badge color="{{ $directionColor }}" class="text-xs">{{ $directionLabel }}</flux:badge>
-                                        <span class="rounded-md bg-zinc-100 px-1.5 py-0.5 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">{{ __('messages.'.$transaction->status) }}</span>
-                                    </div>
-                                </div>
-                                <div class="text-sm font-medium text-zinc-700 dark:text-zinc-300">{{ $typeLabel }}</div>
-                                <div>
-                                    @if ($details['url'])
-                                        <a href="{{ $details['url'] }}" wire:navigate class="text-sm font-medium text-(--color-accent) hover:underline">{{ $details['label'] }}</a>
-                                    @else
-                                        <span class="text-sm text-zinc-600 dark:text-zinc-400">{{ $details['label'] }}</span>
-                                    @endif
-                                </div>
-                                @if ($note)
-                                    <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ $note }}</p>
-                                @endif
-                                <time class="text-xs text-zinc-500 dark:text-zinc-400" datetime="{{ $transaction->created_at?->toIso8601String() ?? '' }}">
-                                    {{ $transaction->created_at?->format('M d, Y H:i') ?? '—' }}
-                                </time>
-                            </article>
-                        @endforeach
-                    </div>
-
-                    <div class="hidden overflow-hidden rounded-xl border border-zinc-100 dark:border-zinc-800 sm:block">
-                        <div class="overflow-x-auto">
-                            <table class="min-w-full divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
-                                <thead class="bg-zinc-50 text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-800/60 dark:text-zinc-400">
-                                    <tr>
-                                        <th class="px-5 py-3 text-start font-semibold">{{ __('messages.type') }}</th>
-                                        <th class="px-5 py-3 text-start font-semibold">{{ __('messages.direction') }}</th>
-                                        <th class="px-5 py-3 text-start font-semibold">{{ __('messages.amount') }}</th>
-                                        <th class="px-5 py-3 text-start font-semibold">{{ __('messages.status') }}</th>
-                                        <th class="px-5 py-3 text-start font-semibold">{{ __('messages.details') }}</th>
-                                        <th class="px-5 py-3 text-start font-semibold">{{ __('messages.note') }}</th>
-                                        <th class="px-5 py-3 text-start font-semibold">{{ __('messages.created') }}</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
-                                    @foreach ($this->walletTransactions as $transaction)
-                                        @php
-                                            $typeLabel = match ($transaction->type) {
-                                                WalletTransactionType::Topup => __('messages.wallet_transaction_type_topup'),
-                                                WalletTransactionType::Purchase => __('messages.wallet_transaction_type_purchase'),
-                                                WalletTransactionType::Refund => __('messages.wallet_transaction_type_refund'),
-                                                WalletTransactionType::Adjustment => __('messages.wallet_transaction_type_adjustment'),
-                                                WalletTransactionType::Settlement => __('messages.wallet_transaction_type_settlement'),
-                                                WalletTransactionType::CommissionCredit => __('messages.wallet_transaction_type_commission_credit'),
-                                                default => $transaction->type->value,
-                                            };
-                                            $directionLabel = $transaction->direction === WalletTransactionDirection::Credit
-                                                ? __('messages.credit')
-                                                : __('messages.debit');
-                                            $directionColor = $transaction->direction === WalletTransactionDirection::Credit ? 'green' : 'red';
-                                            $details = $this->transactionDetails($transaction);
-                                            $note = data_get($transaction->meta, 'note');
-                                            $statusColor = match ($transaction->status) {
-                                                WalletTransaction::STATUS_POSTED => 'green',
-                                                WalletTransaction::STATUS_REJECTED => 'red',
-                                                default => 'amber',
-                                            };
-                                        @endphp
-                                        <tr class="transition hover:bg-zinc-50 dark:hover:bg-zinc-800/60">
-                                            <td class="px-5 py-4 text-zinc-700 dark:text-zinc-200">{{ $typeLabel }}</td>
-                                            <td class="px-5 py-4"><flux:badge color="{{ $directionColor }}">{{ $directionLabel }}</flux:badge></td>
-                                            <td class="px-5 py-4 text-zinc-700 dark:text-zinc-200" dir="ltr">
-                                                @if(\App\Models\WebsiteSetting::getPricesVisible())
-                                                    {{ $money->format((float) $transaction->amount, 'USD', 2) }}
-                                                @else
-                                                    —
-                                                @endif
-                                            </td>
-                                            <td class="px-5 py-4"><flux:badge color="{{ $statusColor }}">{{ __('messages.'.$transaction->status) }}</flux:badge></td>
-                                            <td class="px-5 py-4 text-zinc-600 dark:text-zinc-300">
-                                                @if ($details['url'])
-                                                    <a href="{{ $details['url'] }}" wire:navigate class="font-semibold text-zinc-900 hover:underline dark:text-zinc-100">{{ $details['label'] }}</a>
-                                                @else
-                                                    {{ $details['label'] }}
-                                                @endif
-                                            </td>
-                                            <td class="px-5 py-4 text-zinc-600 dark:text-zinc-300">{{ $note ?: '—' }}</td>
-                                            <td class="px-5 py-4 text-zinc-600 dark:text-zinc-300">{{ $transaction->created_at?->format('M d, Y H:i') ?? '—' }}</td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
+                <div class="mt-4">
+                    @if ($this->walletTransactions->isEmpty())
+                        <div class="flex flex-col items-center justify-center gap-3 rounded-xl border border-zinc-100 px-6 py-12 text-center dark:border-zinc-800">
+                            <flux:heading size="sm" class="text-zinc-900 dark:text-zinc-100">
+                                {{ __('messages.no_wallet_transactions') }}
+                            </flux:heading>
+                            <flux:text class="text-zinc-600 dark:text-zinc-400">
+                                {{ __('messages.no_wallet_transactions_hint') }}
+                            </flux:text>
+                            @unless ($this->hasPendingTopup)
+                                <flux:button
+                                    as="a"
+                                    href="{{ route('wallet.topup') }}"
+                                    wire:navigate
+                                    variant="primary"
+                                    size="sm"
+                                    class="!bg-accent !text-accent-foreground hover:!bg-accent-hover"
+                                >
+                                    {{ __('messages.wallet_add_funds') }}
+                                </flux:button>
+                            @endunless
                         </div>
-                    </div>
-                @endif
-            </div>
-        </section>
+                    @else
+                        <div class="divide-y divide-zinc-200 dark:divide-zinc-700" role="list" aria-label="{{ __('messages.wallet_transactions') }}">
+                            @foreach ($this->walletTransactions as $transaction)
+                                @php
+                                    $typeLabel = match ($transaction->type) {
+                                        WalletTransactionType::Topup => __('messages.wallet_transaction_type_topup'),
+                                        WalletTransactionType::Purchase => __('messages.wallet_transaction_type_purchase'),
+                                        WalletTransactionType::Refund => __('messages.wallet_transaction_type_refund'),
+                                        WalletTransactionType::Adjustment => __('messages.wallet_transaction_type_adjustment'),
+                                        WalletTransactionType::Settlement => __('messages.wallet_transaction_type_settlement'),
+                                        WalletTransactionType::CommissionCredit => __('messages.wallet_transaction_type_commission_credit'),
+                                        default => $transaction->type->value,
+                                    };
+                                    $directionLabel = $transaction->direction === WalletTransactionDirection::Credit
+                                        ? __('messages.credit')
+                                        : __('messages.debit');
+                                    $directionColor = $transaction->direction === WalletTransactionDirection::Credit ? 'green' : 'red';
+                                    $details = $this->transactionDetails($transaction);
+                                    $note = data_get($transaction->meta, 'note');
+                                    $amountColor = $transaction->direction === WalletTransactionDirection::Credit
+                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        : 'text-red-700 dark:text-red-400';
+                                @endphp
+                                <article
+                                    class="flex flex-col gap-1 py-3 break-words"
+                                    role="listitem"
+                                >
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <span class="text-base font-bold tabular-nums {{ $amountColor }}" dir="ltr">
+                                            @if ($pricesVisible)
+                                                {{ $transaction->direction === WalletTransactionDirection::Credit ? '+' : '−' }}{{ $money->format((float) $transaction->amount, 'USD', 2) }}
+                                            @else
+                                                —
+                                            @endif
+                                        </span>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <flux:badge color="{{ $directionColor }}" class="text-xs">{{ $directionLabel }}</flux:badge>
+                                            <span class="rounded-md bg-zinc-100 px-1.5 py-0.5 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">{{ __('messages.'.$transaction->status) }}</span>
+                                        </div>
+                                    </div>
+                                    <div class="text-sm font-medium text-zinc-700 dark:text-zinc-300">{{ $typeLabel }}</div>
+                                    <div>
+                                        @if ($details['url'])
+                                            <a href="{{ $details['url'] }}" wire:navigate class="text-sm font-medium text-(--color-accent) hover:underline">{{ $details['label'] }}</a>
+                                        @else
+                                            <span class="text-sm text-zinc-600 dark:text-zinc-400">{{ $details['label'] }}</span>
+                                        @endif
+                                    </div>
+                                    @if ($transaction->status === WalletTransaction::STATUS_POSTED && \App\Support\WalletTransactionPublicRef::isValidFormat((string) $transaction->public_ref))
+                                        <a href="{{ route('wallet.transactions.show', ['transaction' => $transaction->public_ref], false) }}" wire:navigate class="customer-wallet-link self-start">
+                                            {{ __('messages.transaction_view_details') }}
+                                        </a>
+                                    @endif
+                                    @if ($note)
+                                        <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ $note }}</p>
+                                    @endif
+                                    <time class="text-xs text-zinc-500 dark:text-zinc-400" datetime="{{ $transaction->created_at?->toIso8601String() ?? '' }}">
+                                        {{ $transaction->created_at?->translatedFormat('j M Y, H:i') ?? '—' }}
+                                    </time>
+                                </article>
+                            @endforeach
+                        </div>
+
+                    @endif
+                </div>
+                <a href="{{ route('wallet.transactions.index') }}" wire:navigate class="customer-wallet-link mt-2" data-test="financial-view-transactions">{{ __('messages.financial_view_transactions') }}</a>
+            </section>
+        </div>
+
+        @if ($this->loyaltyCurrentTierConfig !== null)
+            <x-loyalty.tier-card
+                :current-tier-name="auth()->user()?->loyalty_tier?->value ?? 'bronze'"
+                :discount-percent="(float) $this->loyaltyCurrentTierConfig->discount_percentage"
+                :rolling-spend="$this->loyaltyRollingSpend"
+                :next-tier-name="$this->loyaltyNextTier?->name"
+                :next-tier-min-spend="$this->loyaltyNextTier ? (float) $this->loyaltyNextTier->min_spend : null"
+                :amount-to-next="$this->loyaltyAmountToNextTier"
+                :progress-percent="$this->loyaltyProgressPercent"
+                :window-days="\App\Models\LoyaltySetting::getRollingWindowDays()"
+                layout="full"
+            />
+        @endif
 
         <x-timeline :entity="$this->wallet" audience="customer" />
     </div>
-</x-storefront.page>
+</main>

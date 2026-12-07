@@ -7,7 +7,7 @@
     <div class="w-full">
         <x-storefront.package-search
             input-id="customer-home-package-search-input"
-            :placeholder="__('main.home_search_placeholder')"
+            :placeholder="__('main.storefront_mobile_search')"
             size="hero"
         />
     </div>

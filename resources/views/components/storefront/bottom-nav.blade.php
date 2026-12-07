@@ -37,8 +37,8 @@
                                 x-data
                                 x-cloak
                                 x-show="$store.cart && $store.cart.count > 0"
-                                class="storefront-unread-badge absolute -top-1 -end-1 !bg-(--color-accent) !text-(--color-accent-foreground)"
-                                x-text="$store.cart ? $store.cart.count : ''"
+                                class="storefront-unread-badge storefront-cart-count absolute -top-1 -end-1 !bg-(--color-accent) !text-(--color-accent-foreground)"
+                                x-text="$store.cart ? ($store.cart.count > 99 ? '99+' : $store.cart.count) : ''"
                                 data-test="bottom-nav-cart-badge"
                                 aria-hidden="true"
                             ></span>

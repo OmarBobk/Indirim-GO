@@ -5,7 +5,7 @@
 
 @php
     $scrollToSearch = "
-        const el = document.getElementById('customer-home-package-search-input');
+        const el = document.getElementById(window.matchMedia('(min-width: 1024px)').matches ? 'desktop-customer-store-search-input' : 'customer-home-package-search-input');
         if (! el) { return; }
         const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
@@ -47,52 +47,59 @@
     </div>
 @else
     <div
-        class="grid grid-cols-2 gap-x-2.5 gap-y-3 sm:grid-cols-3 sm:gap-x-3 sm:gap-y-4 lg:grid-cols-4 lg:gap-x-4 lg:gap-y-5"
+        class="customer-store-grid grid grid-cols-2 gap-x-2.5 gap-y-3 sm:grid-cols-3 sm:gap-x-3 sm:gap-y-4 lg:grid-cols-4 lg:gap-3 xl:grid-cols-6"
         data-test="customer-home-package-shelf-grid"
-        x-data
+        x-data="{ expanded: false }"
+        x-bind:class="{ 'customer-store-grid-expanded': expanded }"
     >
         @foreach ($packages as $package)
+            @php
+                $name = strcasecmp(trim($package['name']), 'ball pool 8') === 0 ? '8 Ball Pool' : $package['name'];
+            @endphp
             <a
                 href="{{ route('home', ['package' => $package['id']]) }}"
                 wire:key="home-catalog-pkg-{{ $package['id'] }}"
+                data-package-name="{{ $name }}"
                 x-on:click="
                     if ($event.metaKey || $event.ctrlKey || $event.shiftKey || $event.altKey || $event.button !== 0) { return; }
                     $event.preventDefault();
-                    $dispatch('open-package-overlay', { packageId: {{ $package['id'] }} });
+                    $dispatch('open-package-overlay', { packageId: {{ $package['id'] }}, packageName: $el.dataset.packageName });
                 "
-                class="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white text-start text-zinc-900 shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent) active:border-accent motion-reduce:transition-none motion-reduce:hover:translate-y-0 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-accent"
-                aria-label="{{ __('main.home_open_package_aria', ['name' => $package['name']]) }}"
-                title="{{ $package['name'] }}"
+                class="customer-store-tile group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white text-start text-zinc-900 shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent) active:border-accent motion-reduce:transition-none motion-reduce:hover:translate-y-0 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-accent"
+                aria-label="{{ __('main.home_open_package_aria', ['name' => $name]) }}"
+                title="{{ $name }}"
                 data-test="customer-home-catalog-package"
             >
-                <div class="aspect-[4/3] w-full overflow-hidden bg-zinc-100 dark:bg-zinc-900">
-                    <img
-                        src="{{ $package['image'] }}"
-                        alt=""
-                        class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-                        width="320"
-                        height="240"
-                        loading="lazy"
-                        decoding="async"
-                    />
+                <div class="customer-store-tile-media flex w-full items-center justify-center px-2 pt-3 lg:pt-4">
+                    <div class="customer-mobile-catalog-art aspect-square w-[70%] max-w-28 lg:w-[76%] lg:max-w-32">
+                        <x-storefront.catalog-image :src="$package['image']" class="rounded-2xl" />
+                    </div>
                 </div>
-                <div class="flex flex-1 flex-col gap-1 px-3 pb-3 pt-2">
-                    <div class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                        {{ $package['name'] }}
-                    </div>
-                    <div class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
-                        {{ $package['products_count'] }} {{ __('messages.products') }}
-                    </div>
+                <div class="customer-mobile-tile-body flex flex-1 flex-col items-center gap-1 px-3 pb-3 pt-2 text-center">
+                    <bdi class="customer-store-tile-title line-clamp-2 min-w-0 text-sm font-semibold text-zinc-900 [overflow-wrap:anywhere] dark:text-zinc-100">
+                        {{ $name }}
+                    </bdi>
+                    @if ($package['products_count'] > 1)
+                        <div class="customer-store-tile-meta text-xs tabular-nums">
+                            {{ trans_choice('main.storefront_option_count', $package['products_count']) }}
+                        </div>
+                    @endif
                     <span
-                        class="mt-1 inline-flex items-center gap-0.5 text-xs font-semibold text-(--color-accent-content) dark:text-(--color-accent)"
+                        class="customer-store-tile-arrow absolute top-2 end-2 inline-flex lg:hidden"
                         data-test="home-package-open-affordance"
                         aria-hidden="true"
                     >
-                        {{ __('main.home_open') }}
                         <flux:icon icon="chevron-right" class="size-3.5 rtl:rotate-180" />
                     </span>
                 </div>
             </a>
         @endforeach
+        @if (count($packages) > 8)
+            <div @class(['col-span-full justify-self-center', 'lg:hidden' => count($packages) <= 18])>
+                <flux:button class="customer-store-secondary min-h-11" size="sm" variant="outline" x-on:click="expanded = !expanded" x-bind:aria-expanded="expanded.toString()">
+                    <span x-text="expanded ? @js(__('main.storefront_show_less')) : @js(__('main.storefront_show_more'))"></span>
+                </flux:button>
+            </div>
+        @endif
     </div>
 @endif

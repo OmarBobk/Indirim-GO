@@ -17,6 +17,7 @@ use App\Support\PurchaseResumeIntent;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Masmerise\Toaster\Toastable;
 
@@ -56,6 +57,9 @@ new class extends Component
     public ?int $selectedPackageId = null;
     public ?string $selectedPackageName = null;
     public array $packageProducts = [];
+
+    #[Locked]
+    public bool $desktopStore = false;
 
     public ?float $buyNowLineFinalPrice = null;
 
@@ -661,11 +665,20 @@ new class extends Component
         }
     }
 
+    public function preparePackageOverlay(int $packageId): bool
+    {
+        return $this->loadPackageOverlay($packageId);
+    }
+
     public function openPackageOverlay(int $packageId): void
     {
-        $this->reset('buyNowError', 'buyNowSuccess', 'buyNowOrderNumber');
-        $this->resetValidation();
-        $this->resetBuyNowState();
+        if ($this->loadPackageOverlay($packageId)) {
+            $this->showBuyNowModal = true;
+        }
+    }
+
+    private function loadPackageOverlay(int $packageId): bool
+    {
         $package = Package::query()
             ->select(['id', 'name'])
             ->with(['products' => function ($query): void {
@@ -697,24 +710,41 @@ new class extends Component
             ->first();
 
         if ($package === null) {
-            return;
+            return false;
         }
 
-        $placeholderImage = asset('images/promotions/promo-placeholder.svg');
+        $this->reset('buyNowError', 'buyNowSuccess', 'buyNowOrderNumber');
+        $this->resetValidation();
+        $this->resetBuyNowState();
+
+        $placeholderImage = asset('images/icons/category-placeholder.svg');
         $resolver = app(ResolvePackageRequirements::class);
         $pricingEngine = app(PricingEngine::class);
         $user = auth()->user();
 
+        $this->packageOverlayLivePrices = [];
+        $this->packageOverlayClientPricingContexts = $user === null ? [] : BuyNowClientPricingContext::buildForProducts(
+            $user,
+            $package->products->filter(fn (Product $product): bool => $product->amount_mode === ProductAmountMode::Custom),
+        );
         $this->packageProducts = $package->products
-            ->map(fn (Product $product): array => $this->mapProduct($product, $resolver, $pricingEngine, $user, $placeholderImage))
+            ->map(function (Product $product) use ($resolver, $pricingEngine, $user, $placeholderImage): array {
+                $customPrice = null;
+                $row = $this->mapProduct($product, $resolver, $pricingEngine, $user, $placeholderImage, $customPrice);
+
+                if ($customPrice !== null) {
+                    $this->packageOverlayLivePrices[$product->id] = $customPrice;
+                }
+
+                return $row;
+            })
             ->all();
         $this->selectedPackageId = $package->id;
         $this->selectedPackageName = $package->name;
         $this->isPackageOverlayOpen = true;
         $this->showPackageProducts = true;
-        $this->showBuyNowModal = true;
 
-        $this->seedPackageOverlayLivePrices();
+        return true;
     }
 
     public function backToPackageProducts(): void
@@ -956,105 +986,6 @@ new class extends Component
         $this->packageOverlayClientPricingContexts = [];
     }
 
-    private function seedPackageOverlayLivePrices(): void
-    {
-        $this->packageOverlayLivePrices = [];
-        $this->packageOverlayClientPricingContexts = [];
-
-        foreach ($this->packageProducts as $row) {
-            if (($row['amount_mode'] ?? '') !== ProductAmountMode::Custom->value) {
-                continue;
-            }
-
-            $productId = (int) $row['id'];
-
-            if (auth()->check()) {
-                $productForCtx = Product::query()
-                    ->select(['id', 'entry_price'])
-                    ->whereKey($productId)
-                    ->where('is_active', true)
-                    ->first();
-                if ($productForCtx !== null) {
-                    $this->packageOverlayClientPricingContexts[$productId] = BuyNowClientPricingContext::build(auth()->user(), $productForCtx);
-                }
-            }
-
-            $defaultAmount = (int) ($row['custom_amount_min'] ?? $row['custom_amount_step'] ?? 1);
-            $this->quotePackageProductPrice($productId, $defaultAmount, false);
-        }
-    }
-
-    private function quotePackageProductPrice(int $productId, int $amount, bool $withRateLimit): void
-    {
-        if ($withRateLimit) {
-            $userId = (string) (auth()->id() ?? request()->ip() ?? 'guest');
-            $allowed = RateLimiter::attempt(
-                sprintf('buy-now-overlay-reprice:%s:%d', $userId, $productId),
-                20,
-                fn (): bool => true,
-                60
-            );
-
-            if (! $allowed) {
-                $this->packageOverlayLivePrices[$productId] = [
-                    'final' => null,
-                    'per_unit' => null,
-                    'error' => __('messages.something_went_wrong_checkout'),
-                ];
-
-                return;
-            }
-        }
-
-        $product = Product::query()
-            ->select([
-                'id',
-                'entry_price',
-                'amount_mode',
-                'custom_amount_min',
-                'custom_amount_max',
-                'custom_amount_step',
-            ])
-            ->whereKey($productId)
-            ->where('is_active', true)
-            ->first();
-
-        if ($product === null || ($product->amount_mode ?? ProductAmountMode::Fixed) !== ProductAmountMode::Custom) {
-            $this->packageOverlayLivePrices[$productId] = [
-                'final' => null,
-                'per_unit' => null,
-                'error' => null,
-            ];
-
-            return;
-        }
-
-        $pricingEngine = app(PricingEngine::class);
-        $user = auth()->user();
-
-        try {
-            $quote = $pricingEngine->quote($product, 1, $amount, $user);
-            $this->packageOverlayLivePrices[$productId] = [
-                'final' => $quote->finalTotal,
-                'per_unit' => $quote->unitPrice,
-                'error' => null,
-            ];
-        } catch (ValidationException $exception) {
-            $this->packageOverlayLivePrices[$productId] = [
-                'final' => null,
-                'per_unit' => null,
-                'error' => collect($exception->errors())->flatten()->first()
-                    ?? __('messages.invalid_value', ['field' => __('messages.amount')]),
-            ];
-        } catch (\InvalidArgumentException) {
-            $this->packageOverlayLivePrices[$productId] = [
-                'final' => null,
-                'per_unit' => null,
-                'error' => __('messages.invalid_value', ['field' => __('messages.entry_price')]),
-            ];
-        }
-    }
-
     /**
      * @return array{
      *   id: int,
@@ -1099,7 +1030,7 @@ new class extends Component
             return null;
         }
 
-        $placeholderImage = asset('images/promotions/promo-placeholder.svg');
+        $placeholderImage = asset('images/icons/category-placeholder.svg');
         $resolver = app(ResolvePackageRequirements::class);
         $pricingEngine = app(PricingEngine::class);
         $user = auth()->user();
@@ -1107,16 +1038,31 @@ new class extends Component
         return $this->mapProduct($product, $resolver, $pricingEngine, $user, $placeholderImage);
     }
 
-    private function mapProduct(Product $product, ResolvePackageRequirements $resolver, PricingEngine $pricingEngine, ?\App\Models\User $user, string $placeholderImage): array
+    private function mapProduct(Product $product, ResolvePackageRequirements $resolver, PricingEngine $pricingEngine, ?\App\Models\User $user, string $placeholderImage, ?array &$customPrice = null): array
     {
         $resolved = $resolver->handle($product->package?->requirements ?? collect());
         $defaultAmount = ($product->amount_mode ?? ProductAmountMode::Fixed) === ProductAmountMode::Custom
             ? (int) ($product->custom_amount_min ?? $product->custom_amount_step ?? 1)
             : null;
 
+        $customPrice = null;
         try {
             $quote = $pricingEngine->quote($product, 1, $defaultAmount, $user);
-        } catch (ValidationException|\InvalidArgumentException) {
+
+            if ($defaultAmount !== null) {
+                $customPrice = ['final' => $quote->finalTotal, 'per_unit' => $quote->unitPrice, 'error' => null];
+            }
+        } catch (ValidationException|\InvalidArgumentException $exception) {
+            if ($defaultAmount !== null) {
+                $customPrice = [
+                    'final' => null,
+                    'per_unit' => null,
+                    'error' => $exception instanceof ValidationException
+                        ? (collect($exception->errors())->flatten()->first() ?? __('messages.invalid_value', ['field' => __('messages.amount')]))
+                        : __('messages.invalid_value', ['field' => __('messages.entry_price')]),
+                ];
+            }
+
             $quote = new \App\Domain\Pricing\PriceQuoteDTO(
                 amountMode: ($product->amount_mode ?? ProductAmountMode::Fixed)->value,
                 basePrice: 0.0,
@@ -1159,10 +1105,119 @@ new class extends Component
 };
 ?>
 
+<div
+    class="contents"
+    data-test="buy-now-overlay-host"
+    x-data="{
+        selection: null,
+        fetching: false,
+        phase: 'loading',
+        init() {
+            const wire = this.$wire;
+            this.stopIntercepting = wire.$intercept('preparePackageOverlay', ({ onError }) => {
+                onError(({ response, preventDefault }) => {
+                    if (response.status >= 500 || response.status === 429) preventDefault();
+                });
+            });
+            if (!wire.showBuyNowModal) {
+                const packageId = Number(new URLSearchParams(window.location.search).get('package') || 0);
+                if (packageId > 0) this.$nextTick(() => this.openPackage({ packageId }));
+            }
+        },
+        destroy() {
+            this.stopIntercepting?.();
+        },
+        updatePackageUrl(id) {
+            const url = new URL(window.location.href);
+            if (id) url.searchParams.set('package', String(id));
+            else url.searchParams.delete('package');
+            history.replaceState({}, '', url);
+        },
+        openPackage({ packageId, packageName }) {
+            const id = Number(packageId);
+            if (!Number.isSafeInteger(id) || id < 1) return;
+            this.selection = { id, name: packageName || '' };
+            this.phase = 'loading';
+            this.updatePackageUrl(id);
+            const dialog = this.$refs.packagePending;
+            if (!dialog.open) dialog.showModal();
+            this.loadSelection();
+        },
+        async loadSelection() {
+            if (this.fetching) return;
+            this.fetching = true;
+            try {
+                while (this.selection && this.phase === 'loading') {
+                    const current = this.selection;
+                    let ready = false;
+                    try {
+                        ready = await this.$wire.preparePackageOverlay(current.id);
+                    } catch (_) {
+                        // Keep the same dialog open so the customer can retry.
+                    }
+                    if (current !== this.selection) continue;
+                    if (ready !== true) {
+                        this.phase = 'error';
+                        this.$nextTick(() => {
+                            if (this.phase === 'error' && this.$refs.packagePending.open) this.$refs.packageRetry.focus();
+                        });
+                        break;
+                    }
+                    this.updatePackageUrl(current.id);
+                    this.selection = null;
+                    this.$refs.packagePending.close();
+                    await this.$wire.$set('showBuyNowModal', true, false);
+                    break;
+                }
+            } finally {
+                this.fetching = false;
+                if (this.selection && this.phase === 'loading') this.loadSelection();
+            }
+        },
+        dismissPackage() {
+            if (!this.selection || this.$refs.packagePending.open) return;
+            this.selection = null;
+            this.updatePackageUrl(null);
+        },
+        retryPackage() {
+            if (!this.selection || this.phase !== 'error') return;
+            this.phase = 'loading';
+            this.loadSelection();
+        },
+    }"
+    x-on:open-package-overlay.window="openPackage($event.detail)"
+>
+    <dialog
+        wire:ignore
+        x-ref="packagePending"
+        x-on:close="dismissPackage()"
+        x-on:cancel.prevent="$refs.packagePending.close(); dismissPackage()"
+        aria-labelledby="package-picker-pending-title"
+        data-test="package-dialog-pending"
+        class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-xl border border-zinc-200 bg-white p-5 text-zinc-900 shadow-xl backdrop:bg-black/45 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+    >
+        <div class="flex items-center justify-between gap-3">
+            <p id="package-picker-pending-title" class="min-w-0 break-words font-semibold" dir="auto" x-text="selection?.name || @js(__('messages.package_picker_title'))">{{ __('messages.package_picker_title') }}</p>
+            <flux:button variant="ghost" icon="x-mark" class="size-11! shrink-0" type="button" autofocus
+                aria-label="{{ __('messages.close') }}" x-on:click="$refs.packagePending.close(); dismissPackage()" />
+        </div>
+        <div x-show="phase === 'loading'" role="status" class="flex min-h-24 items-center justify-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+            <flux:icon icon="arrow-path" class="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            <span>{{ __('messages.package_picker_loading') }}</span>
+        </div>
+        <div x-show="phase === 'error'" class="mt-4 space-y-3 text-sm">
+            <p role="alert">{{ __('messages.package_picker_unavailable') }}</p>
+            <flux:button type="button" x-on:click="retryPackage()" x-ref="packageRetry" data-test="package-dialog-retry">
+                {{ __('messages.package_picker_retry') }}
+            </flux:button>
+        </div>
+    </dialog>
+
 <flux:modal
 
     wire:model.self="showBuyNowModal"
     variant="floating"
+    :closable="false"
     class="max-w-3xl"
     @close="closeBuyNow"
     @cancel="closeBuyNow"
@@ -1202,32 +1257,21 @@ new class extends Component
         ];
     @endphp
     {{--
-        Stable host: deep-link + window listeners must NOT share wire:key with the buy-now shell.
+        Stable host: the direct-buy listener must NOT share wire:key with the buy-now shell.
         Remounting that shell on openBuyNow used to re-run x-init, re-open the package list, and force a second Buy now click.
     --}}
     <div
-        class="relative space-y-4"
-        data-test="buy-now-overlay-host"
+        class="relative"
         x-data
         x-on:open-buy-now.window="$wire.openBuyNow($event.detail.productId, false, $event.detail.quantity === undefined ? null : $event.detail.quantity)"
-        x-on:open-package-overlay.window="
-            window.__karmanPackageDeepLinkDone = true;
-            $wire.openPackageOverlay($event.detail.packageId);
-            if ($event.detail.packageId) {
-                const url = new URL(window.location.href);
-                url.searchParams.set('package', String($event.detail.packageId));
-                history.replaceState({}, '', url);
-            }
-        "
-        x-init="
-            if (window.__karmanPackageDeepLinkDone) { return; }
-            const packageParam = Number(new URLSearchParams(window.location.search).get('package') || 0);
-            if (packageParam > 0) {
-                window.__karmanPackageDeepLinkDone = true;
-                $nextTick(() => $dispatch('open-package-overlay', { packageId: packageParam }));
-            }
-        "
     >
+    <div class="sticky top-0 z-20 h-0">
+        <flux:modal.close class="absolute end-0 top-0">
+            <flux:button variant="ghost" icon="x-mark" type="button" class="size-11! bg-white dark:bg-zinc-800"
+                         aria-label="{{ __('messages.close') }}" data-test="package-dialog-close" />
+        </flux:modal.close>
+    </div>
+    <x-purchase.package-cart-feedback />
     <div
         class="space-y-4"
         wire:key="buy-now-shell-{{ (string) ($buyNowProductId ?? '0') }}-{{ $buyNowAmountMode }}"
@@ -1255,9 +1299,15 @@ new class extends Component
             <div class="flex flex-col flex-1 min-w-0 pe-12 items-center justify-center gap-0.5 text-center">
                 @php
                     $packageLabel = $selectedPackageName ?? $buyNowPackageName;
+                    $packageImage = $packageProducts[0]['image'] ?? null;
                 @endphp
                 @if ($packageLabel)
-                    <span class="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100/80 px-4 py-2 text-sm font-semibold text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100">
+                    <span class="customer-store-picker-title inline-flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-100/80 px-3 py-1 text-sm font-semibold text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100">
+                        @if ($packageImage)
+                            <span class="size-7 shrink-0 overflow-hidden rounded bg-white dark:bg-zinc-900">
+                                <x-storefront.catalog-image :src="$packageImage" :eager="true" />
+                            </span>
+                        @endif
                         <span class="truncate">{{ $packageLabel }}</span>
                         @if (!$showPackageProducts)
                             <span class="shrink-0 text-zinc-500 dark:text-zinc-400 rtl:rotate-180" aria-hidden="true">→</span>
@@ -1289,7 +1339,19 @@ new class extends Component
                     {{ __('messages.no_products_yet') }}
                 </flux:callout>
             @else
-                <div class="space-y-3">
+                @php
+                    $showDesktopPicker = $desktopStore && auth()->check()
+                        && ! collect($packageProducts)->contains(fn (array $product): bool =>
+                            ($product['amount_mode'] ?? '') === \App\Enums\ProductAmountMode::Custom->value);
+                @endphp
+                @if ($showDesktopPicker)
+                    <x-home.desktop-fixed-package-picker
+                        wire:key="desktop-package-picker-{{ $selectedPackageId }}"
+                        :products="$packageProducts"
+                        :prices-visible="\App\Models\WebsiteSetting::getPricesVisible()"
+                    />
+                @endif
+                <div @class(['space-y-3', 'hidden' => $showDesktopPicker])>
                     @foreach ($packageProducts as $product)
                         @php
                             $overlayPid = (int) $product['id'];
@@ -1561,7 +1623,7 @@ new class extends Component
                 </div>
             @endif
 
-            <div class="grid gap-3 sm:grid-cols-2">
+            <div @class(['grid gap-3 sm:grid-cols-2', 'hidden' => $showDesktopPicker ?? false])>
                 <div class="rounded-xl border border-zinc-200 bg-white p-4 text-sm text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                     <div class="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         {{ __('messages.description') }}
@@ -1887,3 +1949,4 @@ new class extends Component
     </div>{{-- end buy-now-shell --}}
     </div>{{-- end buy-now-overlay-host --}}
 </flux:modal>
+</div>

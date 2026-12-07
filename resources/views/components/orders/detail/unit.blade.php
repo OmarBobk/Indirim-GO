@@ -1,6 +1,7 @@
 @props([
     /** @var array<string, mixed> $unit */
     'unit',
+    'openTimeline' => false,
 ])
 
 <div class="min-w-0 rounded-xl border border-zinc-100 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-800/60" wire:key="fulfillment-unit-{{ $unit['id'] }}">
@@ -30,7 +31,7 @@
             </div>
         </div>
 
-        <x-orders.detail.timeline :events="$unit['timeline'] ?? []" />
+        <x-orders.detail.timeline :events="$unit['timeline'] ?? []" :open-timeline="$openTimeline" />
     @elseif ($unit['isFailed'])
         <div class="space-y-3">
             <div class="flex flex-wrap items-start justify-between gap-3">
@@ -47,7 +48,7 @@
 
             <x-orders.detail.recovery-actions :unit="$unit" />
 
-            <x-orders.detail.timeline :events="$unit['timeline'] ?? []" />
+            <x-orders.detail.timeline :events="$unit['timeline'] ?? []" :open-timeline="$openTimeline" />
 
             <div class="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/70 pt-3 text-xs text-zinc-500 dark:border-zinc-700/70 dark:text-zinc-400">
                 <span>{{ __('messages.unit') }} {{ $unit['index'] }}</span>
@@ -73,6 +74,6 @@
             </flux:text>
         </div>
 
-        <x-orders.detail.timeline :events="$unit['timeline'] ?? []" />
+        <x-orders.detail.timeline :events="$unit['timeline'] ?? []" :open-timeline="$openTimeline" />
     @endif
 </div>

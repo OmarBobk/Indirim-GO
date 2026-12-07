@@ -40,14 +40,14 @@ function seedActivityNotification(
     ]);
 }
 
-it('shows the activity page for authenticated users with storefront work contract', function (): void {
+it('shows the activity page for authenticated users with the shared storefront workspace', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
         ->get(route('activity.index'))
         ->assertOk()
         ->assertSee('data-test="activity-page"', false)
-        ->assertSee('data-storefront-page="work"', false)
+        ->assertSee('data-storefront-page="browse"', false)
         ->assertSee(__('messages.activity_page_title'))
         ->assertSee(__('messages.activity_page_intro'))
         ->assertSee('data-test="activity-filters"', false)

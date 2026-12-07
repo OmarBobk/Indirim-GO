@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\ProductAmountMode;
 use App\Http\Controllers\Controller;
 use App\Models\Package;
 use App\Models\WebsiteSetting;
@@ -88,6 +89,7 @@ class SearchPackagesController extends Controller
                 'name' => $package->name,
                 'image' => filled($package->image) ? asset($package->image) : $placeholderImage,
                 'products_count' => $package->products_count,
+                'has_custom_amount' => $package->products->contains('amount_mode', ProductAmountMode::Custom),
                 'from_price' => $fromPrice,
                 'from_price_label' => $fromPriceLabel,
             ];

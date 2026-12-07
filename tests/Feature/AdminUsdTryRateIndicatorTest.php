@@ -41,7 +41,7 @@ test('admin sees usd try rate on dashboard sidebar and storefront header', funct
         ->assertOk()
         ->assertSee('data-test="admin-usd-try-rate-storefront"', false)
         ->assertSee('42.375000', false)
-        ->assertSee(__('messages.admin_usd_try_rate_short'), false);
+        ->assertSee('1 USD ≈ 42.38 TRY', false);
 });
 
 test('customer does not see admin usd try rate on storefront', function (): void {

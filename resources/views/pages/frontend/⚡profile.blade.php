@@ -115,8 +115,7 @@ new #[Layout('layouts::frontend')] class extends Component
     $money = FrontendMoney::for(auth()->user());
 @endphp
 
-<x-storefront.page width="work">
-    <x-storefront.page-header :show-back="true" :back-fallback="route('account')" />
+<x-storefront.customer-workspace :title="__('main.profile')" :parent-href="route('account')" :parent-label="__('main.account')" data-test="customer-profile-page">
 
     <x-storefront.card class="mb-6">
         <div class="flex flex-wrap items-start gap-4 sm:gap-6">
@@ -129,15 +128,15 @@ new #[Layout('layouts::frontend')] class extends Component
                         class="size-20 rounded-full border-2 border-zinc-200 object-cover dark:border-zinc-600 sm:size-24"
                     />
                 @else
-                    <div class="w-12 h-12 flex size-20 items-center justify-center rounded-full border-2 border-zinc-200 bg-zinc-100 text-xl font-semibold text-zinc-600 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 sm:size-24">
+                    <div class="flex size-20 items-center justify-center rounded-full border-2 border-zinc-200 bg-zinc-100 text-xl font-semibold text-zinc-600 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 sm:size-24">
                         {{ $user->initials() }}
                     </div>
                 @endif
             </div>
-            <div class="min-w-0 flex-1 space-y-1">
+            <div class="min-w-[8rem] flex-1 space-y-1 break-words">
                 <flux:heading size="lg" class="storefront-type-title text-zinc-900 dark:text-zinc-100">{{ $user->name }}</flux:heading>
                 <flux:text class="storefront-type-body text-zinc-600 dark:text-zinc-400">{{ $user->username }}</flux:text>
-                <flux:text class="storefront-type-body block text-zinc-600 dark:text-zinc-400">{{ $user->email }}</flux:text>
+                <flux:text class="storefront-type-body block break-all text-zinc-600 dark:text-zinc-400"><bdi>{{ $user->email }}</bdi></flux:text>
                 @if ($user->phone || $user->country_code)
                     <flux:text class="storefront-type-body block text-zinc-600 dark:text-zinc-400 {{ app()->getLocale() === 'ar' ? 'text-right' : '' }}" dir="ltr">
                         {{ $user->country_code ? $user->country_code . ' ' : '' }}{{ $user->phone ?? '' }}
@@ -266,4 +265,4 @@ new #[Layout('layouts::frontend')] class extends Component
             />
         </section>
     @endif
-</x-storefront.page>
+</x-storefront.customer-workspace>

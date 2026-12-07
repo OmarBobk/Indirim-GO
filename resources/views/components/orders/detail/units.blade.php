@@ -1,6 +1,7 @@
 @props([
     /** @var list<array<string, mixed>> $units */
     'units',
+    'openTimeline' => false,
 ])
 
 <div class="space-y-3">
@@ -10,7 +11,7 @@
         </flux:text>
     @else
         @foreach ($units as $unit)
-            <x-orders.detail.unit :unit="$unit" />
+            <x-orders.detail.unit :unit="$unit" :open-timeline="$openTimeline" />
         @endforeach
     @endif
 </div>

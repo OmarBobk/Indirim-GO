@@ -1,6 +1,11 @@
 <div
     class="relative"
     x-data="{
+        unreadLabel: @js(__('main.notifications_unread_aria', ['count' => ':count'])),
+        defaultLabel: @js(__('messages.notifications')),
+        bellLabel(count) {
+            return count > 0 ? this.unreadLabel.replace(':count', count > 9 ? '9+' : String(count)) : this.defaultLabel;
+        },
         newIds: [],
         markDelay: false,
         highlightNotificationId(id) {
@@ -25,9 +30,7 @@
                 icon="bell"
                 class="storefront-shell-icon-btn !h-10 !w-10 !p-0 [&>div>svg]:size-5 !text-zinc-700 dark:!text-zinc-300 hover:!bg-zinc-200 dark:hover:!bg-zinc-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-accent)/40 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-900"
                 aria-label="{{ $this->unreadCount > 0 ? __('main.notifications_unread_aria', ['count' => $this->unreadCount > 9 ? '9+' : $this->unreadCount]) : __('messages.notifications') }}"
-                x-bind:aria-label="$wire.unreadCount > 0
-                    ? @js(__('main.notifications_unread_aria', ['count' => ':count'])).replace(':count', $wire.unreadCount > 9 ? '9+' : String($wire.unreadCount))
-                    : @js(__('messages.notifications'))"
+                x-bind:aria-label="bellLabel($wire.unreadCount)"
                 x-on:click="
                     $wire.ensureListLoaded();
                     if (! markDelay) {

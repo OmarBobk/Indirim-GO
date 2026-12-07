@@ -60,7 +60,7 @@ final class CustomerOrderDetailPresenter
      */
     public function present(Order $order): array
     {
-        $formattedDate = $order->created_at?->format('M d, Y H:i') ?? '—';
+        $formattedDate = $order->created_at?->locale(app()->getLocale())->translatedFormat('d M Y, H:i') ?? '—';
 
         return [
             'orderId' => (int) $order->id,
@@ -311,7 +311,7 @@ final class CustomerOrderDetailPresenter
             $events[] = [
                 'key' => $event['key'],
                 'label' => $event['label'],
-                'date' => $event['at']?->format('M d, Y H:i'),
+                'date' => $event['at']?->locale(app()->getLocale())->translatedFormat('d M Y, H:i'),
                 'completed' => $index < $lastIndex,
                 'current' => $index === $lastIndex,
                 'tone' => $event['tone'],

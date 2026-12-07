@@ -66,7 +66,7 @@ new class extends Component
             <span
                 x-cloak
                 x-show="$store.cart.count > 0"
-                class="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-accent) px-1 text-xs font-semibold text-(--color-accent-foreground) shadow-sm"
+                class="pointer-events-none absolute -top-0.5 -end-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-accent) px-1 text-xs font-semibold text-(--color-accent-foreground) shadow-sm"
                 x-text="$store.cart.count"
             ></span>
         </div>
@@ -99,13 +99,8 @@ new class extends Component
 
                     <template x-for="item in $store.cart.items" :key="item.id">
                         <div class="flex gap-3 px-3 py-3">
-                            <div class="h-12 w-12 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800">
-                                <img
-                                    :src="item.image"
-                                    :alt="item.name"
-                                    class="h-full w-full object-cover"
-                                    loading="lazy"
-                                />
+                            <div class="size-12 shrink-0 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800">
+                                <x-storefront.catalog-image source-expression="item.image" />
                             </div>
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-start justify-between gap-2">

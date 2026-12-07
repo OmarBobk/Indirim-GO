@@ -89,13 +89,13 @@ final class CustomerWalletTransactionPresenter
                 'is_credit' => $isCredit,
             ],
             'occurred_at' => $item->occurredAt->toIso8601String(),
-            'occurred_at_display' => $item->occurredAt->timezone(config('app.timezone'))->format('M d, Y H:i'),
+            'occurred_at_display' => $item->occurredAt->timezone(config('app.timezone'))->translatedFormat('j M Y, H:i'),
             'related_order_number' => $item->relatedOrderNumber,
             'description' => $item->customerSafeDescription,
             'destination_label' => __('messages.transaction_view_details'),
             'href' => $item->destination !== null ? $this->resolveHref($item->destination) : null,
             'source_destination_label' => $this->sourceDestinationLabel($item),
-            'source_href' => $item->sourceDestination !== null ? $this->resolveHref($item->sourceDestination) : null,
+            'source_href' => FinancialDestinationResolver::historySourceHref($item->sourceDestination),
             'icon' => $this->iconKey($item->transactionType, $item->direction),
         ];
     }

@@ -7,20 +7,22 @@
     $needsAttention = $view['classification'] === \App\Support\CustomerOrderFulfillmentClassifier::NEEDS_ATTENTION;
 @endphp
 
-<div class="mx-auto w-full storefront-page storefront-page--work-wide" data-section="order-detail-workspace" data-storefront-page="work-wide">
+<main class="mx-auto w-full storefront-page storefront-page--browse customer-store customer-inner-page" data-section="order-detail-workspace" data-storefront-page="work-wide">
+    <x-home.desktop-nav />
+    <div class="customer-inner-content space-y-4">
     <x-storefront.page-header
         :show-back="true"
         :back-fallback="route('orders.index')"
-        class="!mb-4"
+        class="!mb-0"
     />
 
     <div class="flex flex-col gap-5 sm:gap-6">
-        <x-storefront.card padding="sm" data-section="order-detail-header" data-test="order-detail-header">
+        <header data-section="order-detail-header" data-test="order-detail-header">
             <x-orders.detail.header
                 :order-number="$view['orderNumber']"
                 :formatted-date="$view['formattedDate']"
             />
-        </x-storefront.card>
+        </header>
 
         <x-orders.detail.attention-strip :visible="$needsAttention" />
 
@@ -44,7 +46,11 @@
                         class="storefront-card storefront-card--pad-md min-w-0"
                         wire:key="order-item-units-{{ $item['id'] }}"
                     >
-                        <x-orders.detail.units :units="$item['units']" />
+                        <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b pb-3 customer-order-item-heading">
+                            <h2 class="min-w-0 text-base font-bold [overflow-wrap:anywhere]"><bdi>{{ $item['name'] }}</bdi></h2>
+                            <flux:badge color="{{ $item['status']['color'] }}" size="sm">{{ $item['status']['label'] }}</flux:badge>
+                        </div>
+                        <x-orders.detail.units :units="$item['units']" :open-timeline="count($view['items']) === 1 && count($item['units']) === 1" />
                     </div>
                 @endforeach
             </section>
@@ -86,12 +92,12 @@
             </section>
 
             <section
-                class="min-w-0 rounded-xl border border-zinc-200/70 bg-zinc-50/80 px-3 py-3 dark:border-zinc-800 dark:bg-zinc-900/50 sm:px-4 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-4"
+                class="customer-order-summary storefront-card min-w-0 p-4 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-24"
                 data-section="order-detail-summary"
                 data-test="order-detail-summary"
             >
                 <x-orders.detail.summary
-                    :order-id="$view['orderId']"
+                    :order-number="$view['orderNumber']"
                     :payment-status="$view['paymentStatus']"
                     :show-prices="$view['showPrices']"
                     :formatted-total="$view['formattedTotal']"
@@ -100,4 +106,5 @@
             </section>
         </div>
     </div>
-</div>
+    </div>
+</main>

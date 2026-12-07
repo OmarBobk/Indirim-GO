@@ -23,17 +23,19 @@
                         copyAriaLabel: @js(__('messages.copy_account_details')),
                         copiedAnnouncement: @js(__('messages.account_details_copied')),
                     })"
-                    class="overflow-hidden rounded-2xl border-2 bg-white shadow-sm transition dark:bg-zinc-900"
+                    class="min-w-0 rounded-xl border bg-white transition dark:bg-zinc-900"
                     x-bind:class="Number(paymentRoot().selectedId) === {{ $method->id }}
                         ? 'border-(--color-accent) ring-2 ring-(--color-accent)/25'
                         : 'border-zinc-200 dark:border-zinc-700'"
                 >
                     <button
                         type="button"
-                        class="flex w-full cursor-pointer flex-col gap-4 p-4 text-start sm:p-5"
+                        class="flex min-h-11 w-full cursor-pointer flex-col gap-3 rounded-xl p-3 text-start sm:px-4"
+                        x-bind:aria-pressed="Number(paymentRoot().selectedId) === {{ $method->id }} ? 'true' : 'false'"
+                        data-test="wallet-payment-choice"
                         x-on:click="paymentRoot().selectedId = {{ $method->id }}"
                     >
-                        <div class="flex w-full items-center justify-between gap-3">
+                        <div class="flex w-full flex-wrap items-center justify-between gap-2">
                             <flux:heading size="sm" class="text-zinc-900 dark:text-zinc-100">
                                 {{ $method->name }}
                             </flux:heading>
@@ -46,6 +48,9 @@
                             </flux:badge>
                         </div>
 
+                    </button>
+
+                    <div x-show="Number(paymentRoot().selectedId) === {{ $method->id }}" x-cloak class="space-y-3 px-3 pb-3 sm:px-4">
                         @if ($method->imageUrl())
                             <div class="mx-auto w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-600">
                                 <img
@@ -72,34 +77,33 @@
                                 class="mt-2 font-mono text-base leading-relaxed tracking-wide break-all text-zinc-900 sm:text-lg dark:text-zinc-100"
                             >{!! $method->accountTextHtml() !!}</p>
                         </div>
-                    </button>
-
-                    <div class="border-t border-zinc-100 px-4 pb-4 pt-3 dark:border-zinc-800 sm:px-5">
-                        <span class="sr-only whitespace-pre-line" x-ref="accountText">{{ $method->accountTextPlain() }}</span>
-                        <p class="sr-only" aria-live="polite" x-text="copied ? copiedAnnouncement : ''"></p>
-                        <button
-                            type="button"
-                            class="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-black/10 text-sm font-medium shadow-[inset_0px_1px_--theme(--color-white/.2)] transition-colors duration-300 dark:border-0"
-                            x-bind:class="copied
-                                ? 'bg-emerald-600 text-white hover:bg-emerald-600'
-                                : 'bg-(--color-accent) text-(--color-accent-foreground) hover:bg-accent-hover'"
-                            x-bind:aria-label="copied ? copiedAnnouncement : copyAriaLabel"
-                            x-on:click.stop="copyAccount()"
-                        >
-                            <flux:icon
-                                icon="check"
-                                class="size-4 shrink-0"
-                                x-show="copied"
-                                x-cloak
-                            />
-                            <flux:icon
-                                icon="clipboard-document"
-                                class="size-4 shrink-0"
-                                x-show="!copied"
-                            />
-                            <span x-show="!copied">{{ __('messages.copy_account_details') }}</span>
-                            <span x-show="copied" x-cloak class="font-semibold">{{ __('messages.copied') }}</span>
-                        </button>
+                        <div>
+                            <span class="sr-only whitespace-pre-line" x-ref="accountText">{{ $method->accountTextPlain() }}</span>
+                            <p class="sr-only" aria-live="polite" x-text="copied ? copiedAnnouncement : ''"></p>
+                            <button
+                                type="button"
+                                class="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-black/10 text-sm font-medium shadow-[inset_0px_1px_--theme(--color-white/.2)] transition-colors duration-300 dark:border-0"
+                                x-bind:class="copied
+                                    ? 'bg-emerald-600 text-white hover:bg-emerald-600'
+                                    : 'bg-(--color-accent) text-(--color-accent-foreground) hover:bg-accent-hover'"
+                                x-bind:aria-label="copied ? copiedAnnouncement : copyAriaLabel"
+                                x-on:click.stop="copyAccount()"
+                            >
+                                <flux:icon
+                                    icon="check"
+                                    class="size-4 shrink-0"
+                                    x-show="copied"
+                                    x-cloak
+                                />
+                                <flux:icon
+                                    icon="clipboard-document"
+                                    class="size-4 shrink-0"
+                                    x-show="!copied"
+                                />
+                                <span x-show="!copied">{{ __('messages.copy_account_details') }}</span>
+                                <span x-show="copied" x-cloak class="font-semibold">{{ __('messages.copied') }}</span>
+                            </button>
+                        </div>
                     </div>
                 </article>
             @endforeach

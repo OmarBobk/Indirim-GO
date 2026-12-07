@@ -167,6 +167,7 @@ it('applies pending refresh with a single fresh GetCustomerActivity', function (
         ->assertSet('hasPendingRefresh', true);
 
     $calls = 0;
+    $this->travel(1)->seconds();
     seedPerfNotification($user, 'Brand new');
     $component->call('applyPendingRefresh')
         ->assertSet('hasPendingRefresh', false)

@@ -53,7 +53,7 @@ test('authenticated home renders auth bottom navigation and hides announcement',
     $response->assertDontSee('data-event="wallet-chip"', false);
     $response->assertDontSee('data-test="bottom-nav-login"', false);
     $response->assertDontSee('data-test="frontend-announcement-bar"', false);
-    $response->assertSee('data-test="storefront-browse-nav"', false);
+    $response->assertSee('data-test="customer-store-desktop-nav"', false);
     $response->assertDontSee('data-test="wallet-add-sufficient"', false);
 });
 
@@ -133,7 +133,7 @@ test('desktop account menu lists frequent destinations before quieter tools', fu
         ->assertSee('data-test="desktop-account-link-orders"', false)
         ->assertSee('data-test="desktop-account-link-wallet"', false)
         ->assertSee('data-test="desktop-account-link-profile"', false)
-        ->assertSee('data-test="storefront-browse-nav"', false)
+        ->assertSee('data-test="customer-store-desktop-nav"', false)
         ->assertDontSee('data-test="desktop-account-link-dashboard"', false)
         ->assertDontSee('data-test="desktop-account-link-activity"', false);
 });
@@ -155,7 +155,7 @@ test('desktop account menu includes the dashboard for staff who can open it', fu
     $this->get(route('home'))
         ->assertOk()
         ->assertSee('data-test="desktop-account-link-dashboard"', false)
-        ->assertSee('data-test="storefront-browse-nav"', false);
+        ->assertSee('data-test="customer-store-desktop-nav"', false);
 });
 
 test('account hub marks account bottom nav active', function () {
@@ -168,11 +168,10 @@ test('account hub marks account bottom nav active', function () {
     expect($account['active'])->toBeTrue();
 });
 
-test('desktop browse nav lists home and categories without app destinations', function () {
-    $user = User::factory()->create();
+test('desktop browse nav lists home and categories for guests without app destinations', function () {
     Category::factory()->create(['name' => 'Phones', 'is_active' => true, 'parent_id' => null]);
 
-    $response = $this->actingAs($user)->get(route('home'));
+    $response = $this->get(route('home'));
 
     $response->assertOk();
     $response->assertSee('data-test="browse-nav-home"', false);

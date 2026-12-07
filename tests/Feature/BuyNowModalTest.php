@@ -40,7 +40,7 @@ it('loads custom amount mode and pricing fields for package overlay products', f
     ]);
 
     $component = Livewire::actingAs($user)
-        ->test('main.buy-now-modal')
+        ->test('main.buy-now-modal', ['desktopStore' => true])
         ->call('openPackageOverlay', $package->id);
 
     $rows = $component->get('packageProducts');
@@ -54,9 +54,12 @@ it('loads custom amount mode and pricing fields for package overlay products', f
         ->and($live[$productId]['per_unit'] ?? null)->not->toBeNull();
 
     $component->assertSee('Custom Amount Row')
+        ->assertSeeHtml('data-test="package-cart-feedback"')
+        ->assertSeeHtml('data-test="package-dialog-close"')
         ->assertSee(__('messages.amount'))
         ->assertSee(__('messages.unit_price'))
-        ->assertSee(__('messages.estimated_total'));
+        ->assertSee(__('messages.estimated_total'))
+        ->assertDontSeeHtml('data-test="desktop-fixed-package-picker"');
 });
 
 it('shows package products list when opening package overlay', function () {
@@ -78,6 +81,66 @@ it('shows package products list when opening package overlay', function () {
         ->assertSet('selectedPackageName', 'Soul Crystal')
         ->assertSee('Soul 1000 Crystal')
         ->assertDontSee(__('messages.no_products_yet'));
+});
+
+it('prepares active options without opening the server-bound dialog', function (): void {
+    $active = Package::factory()->create(['is_active' => true]);
+    $inactive = Package::factory()->create(['is_active' => false]);
+
+    Livewire::test('main.buy-now-modal')
+        ->call('preparePackageOverlay', $inactive->id)
+        ->assertReturned(false)
+        ->assertSet('showBuyNowModal', false)
+        ->assertSet('selectedPackageId', null)
+        ->call('preparePackageOverlay', $active->id)
+        ->assertReturned(true)
+        ->assertSet('showBuyNowModal', false)
+        ->assertSet('showPackageProducts', true)
+        ->assertSet('selectedPackageId', $active->id);
+});
+
+it('reuses the initial custom quote and pricing rules across package rows', function (): void {
+    PricingRule::create([
+        'min_price' => 0,
+        'max_price' => 999999.99,
+        'wholesale_percentage' => 0,
+        'retail_percentage' => 10,
+        'priority' => 0,
+        'is_active' => true,
+    ]);
+
+    $user = User::factory()->create();
+    $package = Package::factory()->create(['is_active' => true]);
+    $products = collect([0.01, 0.02])->map(fn (float $entry) => Product::factory()->for($package)->create([
+        'is_active' => true,
+        'amount_mode' => ProductAmountMode::Custom,
+        'custom_amount_min' => 100,
+        'custom_amount_max' => 1000,
+        'custom_amount_step' => 100,
+        'entry_price' => $entry,
+    ]));
+
+    $component = Livewire::actingAs($user)->test('main.buy-now-modal');
+    $db = \Illuminate\Support\Facades\DB::connection();
+    $db->flushQueryLog();
+    $db->enableQueryLog();
+    try {
+        $component->call('preparePackageOverlay', $package->id)->assertReturned(true);
+        $sql = collect($db->getQueryLog())->pluck('query');
+    } finally {
+        $db->disableQueryLog();
+    }
+
+    expect($sql->filter(fn (string $query) => preg_match('/from [`"]?products[`"]?\b/i', $query))->count())->toBe(1);
+    $prices = $component->get('packageOverlayLivePrices');
+    $contexts = $component->get('packageOverlayClientPricingContexts');
+    $entries = [0.01, 0.02];
+    foreach ($products->values() as $index => $product) {
+        $quote = app(\App\Domain\Pricing\PricingEngine::class)->quote($product, 1, 100, $user);
+        expect($prices[$product->id])->toBe(['final' => $quote->finalTotal, 'per_unit' => $quote->unitPrice, 'error' => null])
+            ->and($contexts[$product->id]['entry_price_per_unit'])->toBe($entries[$index])
+            ->and($contexts[$product->id])->toBe(\App\Support\BuyNowClientPricingContext::build($user, $product));
+    }
 });
 
 it('shows no products yet when package has no active products', function () {
@@ -435,11 +498,11 @@ it('keeps package deep-link init off the remounting buy-now shell', function ():
     $source = file_get_contents(resource_path('views/components/main/⚡buy-now-modal.blade.php'));
 
     expect($source)->toContain('data-test="buy-now-overlay-host"')
-        ->and($source)->toContain('__karmanPackageDeepLinkDone')
+        ->and($source)->toContain('Number(new URLSearchParams(window.location.search)')
         ->and($source)->toContain('wire:key="buy-now-shell-');
 
     $hostPos = strpos($source, 'data-test="buy-now-overlay-host"');
-    $deepLinkPos = strpos($source, '__karmanPackageDeepLinkDone');
+    $deepLinkPos = strpos($source, 'Number(new URLSearchParams(window.location.search)');
     $shellKeyPos = strpos($source, 'wire:key="buy-now-shell-');
 
     expect($hostPos)->not->toBeFalse()
@@ -447,4 +510,26 @@ it('keeps package deep-link init off the remounting buy-now shell', function ():
         ->and($shellKeyPos)->not->toBeFalse()
         ->and($hostPos)->toBeLessThan($deepLinkPos)
         ->and($deepLinkPos)->toBeLessThan($shellKeyPos);
+});
+
+it('uses the fixed package chooser for the desktop customer storefront', function (): void {
+    $user = User::factory()->create();
+    $package = Package::factory()->create(['is_active' => true, 'name' => 'PUBG']);
+    $product = Product::factory()->for($package)->create([
+        'is_active' => true,
+        'name' => '60 UC',
+        'amount_mode' => ProductAmountMode::Fixed,
+    ]);
+
+    Livewire::actingAs($user)
+        ->test('main.buy-now-modal', ['desktopStore' => true])
+        ->call('openPackageOverlay', $package->id)
+        ->assertSeeHtml('data-test="desktop-fixed-package-picker"')
+        ->assertSeeHtml('data-test="package-cart-feedback"')
+        ->assertSeeHtml('data-test="package-dialog-close"')
+        ->assertSee('60 UC')
+        ->assertSee(__('main.storefront_order_summary'))
+        ->call('openBuyNow', $product->id, true, 1, null)
+        ->assertSet('showPackageProducts', false)
+        ->assertSet('buyNowProductName', '60 UC');
 });
