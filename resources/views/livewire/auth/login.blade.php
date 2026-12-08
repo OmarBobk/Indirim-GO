@@ -1,6 +1,6 @@
 <x-layouts::auth>
     <div class="flex flex-col gap-7">
-        <x-auth-header :title="__('messages.log_in_to_your_account')" :description="__('messages.enter_your_username_and_password_below_to_log_in')" />
+        <x-auth-header :title="__('messages.log_in')" :description="__('messages.enter_your_username_and_password_below_to_log_in')" />
 
         <x-auth-session-status class="text-center" :status="session('status')" />
 
@@ -20,7 +20,6 @@
                     :value="old('username')"
                     type="text"
                     required
-                    autofocus
                     autocomplete="username"
                     :placeholder="__('messages.username')"
                 />
@@ -31,7 +30,7 @@
                 <div class="flex flex-wrap items-end justify-between gap-2">
                     <flux:label>{{ __('messages.password') }}</flux:label>
                     @if (Route::has('password.request'))
-                        <flux:link class="text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200" :href="route('password.request')" wire:navigate>
+                        <flux:link class="text-xs font-medium text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white" :href="route('password.request')" wire:navigate>
                             {{ __('messages.forgot_your_password') }}
                         </flux:link>
                     @endif
@@ -52,7 +51,7 @@
             <flux:button
                 variant="primary"
                 type="submit"
-                class="w-full font-semibold shadow-sm shadow-zinc-900/10 dark:shadow-black/30"
+                class="min-h-11 w-full font-bold"
                 data-test="login-button"
                 x-bind:disabled="submitting"
                 x-bind:aria-busy="submitting"
@@ -64,9 +63,9 @@
         @if (Route::has('register'))
             <div class="flex flex-wrap items-center justify-center gap-1 border-t border-zinc-200/80 pt-6 text-center text-sm text-zinc-600 dark:border-zinc-700/80 dark:text-zinc-400">
                 <span>{{ __('messages.dont_have_an_account') }}</span>
-                <flux:link :href="route('register')" wire:navigate class="font-semibold text-accent hover:underline">
+                <a href="{{ route('register') }}" wire:navigate class="rounded-sm font-bold text-amber-900 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-yellow-600 dark:text-[#ffda32]">
                     {{ __('messages.sign_up') }}
-                </flux:link>
+                </a>
             </div>
         @endif
     </div>

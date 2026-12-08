@@ -59,7 +59,8 @@ it('loads custom amount mode and pricing fields for package overlay products', f
         ->assertSee(__('messages.amount'))
         ->assertSee(__('messages.unit_price'))
         ->assertSee(__('messages.estimated_total'))
-        ->assertDontSeeHtml('data-test="desktop-fixed-package-picker"');
+        ->assertSeeHtml('data-test="desktop-fixed-package-picker"')
+        ->assertDontSeeHtml('data-test="legacy-package-list"');
 });
 
 it('shows package products list when opening package overlay', function () {
@@ -532,4 +533,48 @@ it('uses the fixed package chooser for the desktop customer storefront', functio
         ->call('openBuyNow', $product->id, true, 1, null)
         ->assertSet('showPackageProducts', false)
         ->assertSet('buyNowProductName', '60 UC');
+});
+
+it('shows one chooser for mixed packages while retaining custom amounts and fixed quantities', function (): void {
+    PricingRule::create([
+        'min_price' => 0,
+        'max_price' => 999999.99,
+        'wholesale_percentage' => 0,
+        'retail_percentage' => 0,
+        'priority' => 0,
+        'is_active' => true,
+    ]);
+
+    $user = User::factory()->create();
+    $package = Package::factory()->create(['is_active' => true]);
+    $fixed = Product::factory()->for($package)->create([
+        'name' => 'Fixed fixture',
+        'amount_mode' => ProductAmountMode::Fixed,
+        'order' => 1,
+        'is_active' => true,
+    ]);
+    $custom = Product::factory()->for($package)->create([
+        'name' => 'Custom fixture',
+        'amount_mode' => ProductAmountMode::Custom,
+        'custom_amount_min' => 1000,
+        'custom_amount_max' => 5000,
+        'custom_amount_step' => 500,
+        'entry_price' => 0.01,
+        'order' => 2,
+        'is_active' => true,
+    ]);
+
+    $component = Livewire::actingAs($user)
+        ->test('main.buy-now-modal', ['desktopStore' => true])
+        ->call('openPackageOverlay', $package->id)
+        ->assertSee('Fixed fixture')
+        ->assertSee('Custom fixture')
+        ->assertSeeHtml('data-test="desktop-fixed-package-picker"')
+        ->assertSeeHtml('id="package-overlay-amount-'.$custom->id.'"')
+        ->assertDontSeeHtml('data-test="legacy-package-list"')
+        ->call('openBuyNow', $custom->id, true, 1, 1500)
+        ->assertSet('buyNowRequestedAmount', 1500)
+        ->call('backToPackageProducts')
+        ->call('openBuyNow', $fixed->id, true, 3)
+        ->assertSet('buyNowQuantity', 3);
 });

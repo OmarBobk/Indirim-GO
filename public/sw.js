@@ -1,51 +1,38 @@
 "use strict";
 
-const CACHE_NAME = "offline-cache-v3";
+const CACHE_NAME = 'indirimgo-offline-v4';
 const OFFLINE_URL = '/offline.html';
 
-const filesToCache = [
-    OFFLINE_URL
-];
-
-self.addEventListener("install", (event) => {
+self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then((cache) => cache.addAll(filesToCache))
+            .then((cache) => cache.addAll([OFFLINE_URL]))
+            .then(() => self.skipWaiting())
     );
-    self.skipWaiting();
 });
 
-self.addEventListener("fetch", (event) => {
-    if (event.request.mode === 'navigate') {
-        event.respondWith(
-            fetch(event.request)
-                .catch(() => {
-                    return caches.match(OFFLINE_URL);
-                })
-        );
-    } else {
-        event.respondWith(
-            caches.match(event.request)
-                .then((response) => {
-                    return response || fetch(event.request);
-                })
-        );
-    }
+self.addEventListener('fetch', (event) => {
+    const request = event.request;
+    // Keep normal asset, API and form requests on the browser's network path.
+    if (request.mode !== 'navigate' || request.method !== 'GET') return;
+
+    const url = new URL(request.url);
+    if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+
+    event.respondWith(fetch(request).catch(async () => {
+        const offline = await caches.match(OFFLINE_URL, { cacheName: CACHE_NAME })
+            .catch(() => undefined);
+
+        return offline || new Response('Check your internet connection.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=UTF-8' },
+        });
+    }));
 });
 
 self.addEventListener('activate', (event) => {
     event.waitUntil(
-        caches.keys().then((cacheNames) => {
-            return Promise.all(
-                cacheNames.map((cacheName) => {
-                    if (cacheName !== CACHE_NAME) {
-                        return caches.delete(cacheName);
-                    }
-                })
-            );
-        }).then(function () {
-            return self.clients.claim();
-        })
+        caches.delete('offline-cache-v3').then(() => self.clients.claim())
     );
 });
 

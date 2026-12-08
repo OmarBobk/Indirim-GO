@@ -54,7 +54,6 @@ async function checkFcmSupportRequirements() {
 }
 
 async function registerPush() {
-  console.log('registerPush started');
   if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
 
   // Request permission first so the browser prompt shows (before PWA install or FCM setup).
@@ -65,14 +64,12 @@ async function registerPush() {
     return;
   }
   if (permission !== 'granted') return;
-  console.log('registerPush permission granted');
 
   const config = getConfig();
   if (!config) {
     console.warn('registerPush: missing Firebase config (VITE_FIREBASE_API_KEY, APP_ID, MESSAGING_SENDER_ID)');
     return;
   }
-  console.log('registerPush config ok');
 
   const supported = await isSupported();
   const requirementCheck = await checkFcmSupportRequirements();
@@ -87,9 +84,6 @@ async function registerPush() {
     if (!requirementCheck.ok) {
       return;
     }
-    console.log('registerPush: trying getToken anyway (our checks passed)');
-  } else {
-    console.log('registerPush FCM supported');
   }
 
   const app = getApps().length === 0 ? initializeApp(config) : getApps()[0];
@@ -127,7 +121,6 @@ async function registerPush() {
     console.warn('registerPush: getToken returned null');
     return;
   }
-  console.log('registerPush token', token);
   const url = '/api/admin/push/register-token';
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
   const headers = {
@@ -136,8 +129,7 @@ async function registerPush() {
     'X-Requested-With': 'XMLHttpRequest',
   };
   if (csrfToken) headers['X-CSRF-TOKEN'] = csrfToken;
-  console.log('registerPush fetching');
-  await fetch(url, {
+  const response = await fetch(url, {
     method: 'POST',
     headers,
     credentials: 'same-origin',
@@ -146,7 +138,10 @@ async function registerPush() {
       device_name: typeof navigator !== 'undefined' ? navigator.userAgent : null,
     }),
   });
-  console.log('registerPush fetched');
+
+  if (!response.ok) {
+    console.warn('registerPush: token registration failed', response.status);
+  }
 }
 
 if (window.Laravel?.isAdmin === true) {

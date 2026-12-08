@@ -39,7 +39,7 @@ return [
                 'type' => 'image/png',
             ],
             [
-                'src' => 'logo _lg.png',
+                'src' => 'logo_lg.png',
                 'sizes' => '512x512',
                 'type' => 'image/png',
             ],

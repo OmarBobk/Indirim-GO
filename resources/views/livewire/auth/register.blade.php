@@ -1,4 +1,4 @@
-<x-layouts::auth :title="__('messages.' . str_replace(' ', '_', strtolower(config('app.name'))))">
+<x-layouts::auth :title="__('messages.create_an_account')">
     <div class="flex flex-col gap-7">
         <x-auth-header title="{{ __('messages.create_an_account') }}" description="{{ __('messages.enter_your_details_below_to_create_your_account') }}" />
 
@@ -202,9 +202,9 @@
 
         <div class="flex flex-wrap items-center justify-center gap-1 border-t border-zinc-200/80 pt-6 text-center text-sm text-zinc-600 dark:border-zinc-700/80 dark:text-zinc-400">
             <span>{{ __('messages.already_have_an_account') }}</span>
-            <flux:link :href="route('login')" wire:navigate class="font-semibold text-accent hover:underline">
+            <a href="{{ route('login') }}" wire:navigate class="rounded-sm font-bold text-amber-900 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-yellow-600 dark:text-[#ffda32]">
                 {{ __('messages.log_in') }}
-            </flux:link>
+            </a>
         </div>
     </div>
 

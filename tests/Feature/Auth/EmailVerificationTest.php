@@ -10,7 +10,9 @@ test('email verification screen can be rendered', function () {
 
     $response = $this->actingAs($user)->get(route('verification.notice'));
 
-    $response->assertOk();
+    $response->assertOk()
+        ->assertSee(__('messages.auth_verify_email_title'))
+        ->assertSee(route('verification.send'), false);
 });
 
 test('email can be verified', function () {
@@ -44,4 +46,15 @@ test('email is not verified with invalid hash', function () {
     $this->actingAs($user)->get($verificationUrl);
 
     expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
+});
+
+test('verification link confirmation is announced on the notice page', function () {
+    $user = User::factory()->unverified()->create();
+
+    $this->actingAs($user)
+        ->withSession(['status' => 'verification-link-sent'])
+        ->get(route('verification.notice'))
+        ->assertOk()
+        ->assertSee('role="status"', false)
+        ->assertSee(__('messages.auth_verify_email_sent'));
 });
