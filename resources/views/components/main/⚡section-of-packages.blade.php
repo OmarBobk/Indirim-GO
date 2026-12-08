@@ -102,16 +102,8 @@ new class extends Component
                             aria-label="{{ __('main.home_open_package_aria', ['name' => $package['name']]) }}"
                             title="{{ $package['name'] }}"
                         >
-                            <div class="aspect-[4/3] w-full overflow-hidden bg-zinc-100 dark:bg-zinc-900">
-                                <img
-                                    src="{{ $package['image'] }}"
-                                    alt=""
-                                    class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
-                                    width="320"
-                                    height="240"
-                                    loading="lazy"
-                                    decoding="async"
-                                />
+                            <div class="aspect-square w-full overflow-hidden bg-zinc-100 dark:bg-zinc-900">
+                                <x-storefront.catalog-image :src="$package['image']" />
                             </div>
                             <div class="flex flex-1 flex-col gap-1 px-3 pb-3 pt-2">
                                 <div class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">

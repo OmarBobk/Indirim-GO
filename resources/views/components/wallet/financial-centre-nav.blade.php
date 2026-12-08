@@ -19,24 +19,11 @@
             'label' => __('messages.financial_nav_topups'),
             'test' => 'financial-nav-topups',
         ],
-        'refunds' => [
-            'href' => route('wallet.refunds.index'),
-            'label' => __('messages.financial_nav_refunds'),
-            'test' => 'financial-nav-refunds',
-        ],
     ];
-
-    if (auth()->user()?->can('view_referrals')) {
-        $links['earnings'] = [
-            'href' => route('wallet.earnings.index'),
-            'label' => __('messages.financial_nav_earnings'),
-            'test' => 'financial-nav-earnings',
-        ];
-    }
 @endphp
 
 <nav
-    {{ $attributes->class(['flex gap-2 overflow-x-auto pb-1']) }}
+    {{ $attributes->class(['flex flex-wrap gap-2']) }}
     aria-label="{{ __('messages.financial_centre_nav_label') }}"
     data-test="financial-centre-nav"
 >
@@ -46,7 +33,7 @@
             href="{{ $link['href'] }}"
             wire:navigate
             @class([
-                'shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition',
+                'customer-store-chip inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm font-semibold transition',
                 'border-(--color-accent) bg-(--color-accent) text-(--color-accent-foreground)' => $isActive,
                 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-zinc-600 dark:hover:bg-zinc-800' => ! $isActive,
             ])

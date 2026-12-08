@@ -1,6 +1,8 @@
 @props([
     /** @var \App\Support\CustomerWalletDisplay|null $display */
     'display' => null,
+    'showLabel' => false,
+    'showIcon' => false,
 ])
 
 @php
@@ -20,7 +22,7 @@
     >
         <button
             type="button"
-            class="storefront-shell-icon-btn inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-1.5 py-0.5 transition-[background-color,color,transform] duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-accent)/40 focus-visible:ring-offset-2 focus-visible:ring-offset-white motion-reduce:transition-none dark:hover:bg-zinc-800 dark:focus-visible:ring-offset-zinc-900"
+            class="storefront-shell-icon-btn inline-flex {{ $showLabel ? 'flex-col gap-0.5 px-2' : '' }} min-h-11 min-w-11 shrink-0 gap-x-1.5 items-center justify-center rounded-md px-1.5 py-0.5 transition-[background-color,color,transform] duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-accent)/40 focus-visible:ring-offset-2 focus-visible:ring-offset-white motion-reduce:transition-none dark:hover:bg-zinc-800 dark:focus-visible:ring-offset-zinc-900"
             aria-label="{{ __('main.wallet') }} — {{ $display->navTitle() }}"
             aria-expanded="false"
             aria-haspopup="dialog"
@@ -31,6 +33,12 @@
             data-wallet-tone="{{ $display->tone() }}"
             data-wallet-cta-badge="{{ $display->formattedCtaBadge() }}"
         >
+            @if ($showIcon)
+                <flux:icon icon="wallet" class="size-[1.125rem] shrink-0" aria-hidden="true" />
+            @endif
+            @if ($showLabel)
+                <span class="customer-store-wallet-label text-[11px] font-semibold leading-none">{{ __('main.wallet') }}</span>
+            @endif
             <x-wallet.nav-amount
                 :display="$display"
                 stacked

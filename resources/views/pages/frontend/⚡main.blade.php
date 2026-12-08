@@ -51,7 +51,7 @@ new #[Layout('layouts::frontend')] class extends Component
         $user = auth()->user();
 
         return CustomerHomePresenter::for($user)
-            ->present(app(GetCustomerHome::class)->handle($user));
+            ->present(app(GetCustomerHome::class)->handle($user, packageLimit: 36));
     }
 
     public function render(): View

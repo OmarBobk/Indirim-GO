@@ -29,7 +29,7 @@ beforeEach(function (): void {
  */
 function makeCompletedOrder(User $user, array $payload): array
 {
-    $package = Package::factory()->create(['is_active' => true]);
+    $package = Package::factory()->create(['is_active' => true, 'order' => ((int) Package::query()->max('order')) + 1]);
     $product = Product::factory()->create([
         'package_id' => $package->id,
         'entry_price' => 25,
@@ -76,7 +76,7 @@ function makeCompletedOrder(User $user, array $payload): array
 
 function makeOrderWithItem(User $user, FulfillmentStatus $status): Order
 {
-    $package = Package::factory()->create(['is_active' => true]);
+    $package = Package::factory()->create(['is_active' => true, 'order' => ((int) Package::query()->max('order')) + 1]);
     $product = Product::factory()->create([
         'package_id' => $package->id,
         'entry_price' => 10,

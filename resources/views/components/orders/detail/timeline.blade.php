@@ -1,18 +1,19 @@
 @props([
     /** @var list<array{key: string, label: string, date: string|null, completed: bool, current: bool, tone: string}> $events */
     'events' => [],
+    'openTimeline' => false,
 ])
 
 @if ($events !== [])
-    <details
-        class="mt-3 rounded-lg border border-zinc-200/80 bg-white/70 dark:border-zinc-700/80 dark:bg-zinc-900/50"
+    <details @if ($openTimeline) open @endif
+        class="group mt-3 rounded-lg border border-zinc-200/80 bg-white/70 dark:border-zinc-700/80 dark:bg-zinc-900/50"
         data-section="order-detail-timeline"
         data-test="order-detail-timeline"
     >
-        <summary class="cursor-pointer list-none px-3 py-2 text-xs font-semibold uppercase tracking-wide text-zinc-500 marker:content-none dark:text-zinc-400 [&::-webkit-details-marker]:hidden">
+        <summary class="cursor-pointer list-none min-h-11 px-3 py-3 text-sm font-semibold uppercase tracking-wide text-zinc-500 marker:content-none dark:text-zinc-400 [&::-webkit-details-marker]:hidden">
             <span class="inline-flex items-center gap-2">
                 <span>{{ __('messages.order_detail_timeline') }}</span>
-                <span class="font-normal normal-case tracking-normal text-zinc-400 dark:text-zinc-500">
+                <span class="font-normal normal-case tracking-normal text-zinc-600 group-open:hidden dark:text-zinc-300">
                     {{ __('messages.order_detail_timeline_toggle') }}
                 </span>
             </span>
@@ -30,7 +31,7 @@
                     };
                 @endphp
                 <li
-                    class="relative flex gap-3 pb-3 pl-6 last:pb-0"
+                    class="relative flex gap-3 pb-3 ps-6 last:pb-0"
                     wire:key="order-detail-timeline-{{ $event['key'] }}"
                     data-test="order-detail-timeline-event"
                     data-timeline-key="{{ $event['key'] }}"

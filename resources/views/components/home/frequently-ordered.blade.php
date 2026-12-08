@@ -5,7 +5,7 @@
 
 @php
     $scrollToSearch = "
-        const el = document.getElementById('customer-home-package-search-input');
+        const el = document.getElementById(window.matchMedia('(min-width: 1024px)').matches ? 'desktop-customer-store-search-input' : 'customer-home-package-search-input');
         if (! el) { return; }
         const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
@@ -18,16 +18,26 @@
     data-section="customer-home-frequently-ordered"
     data-test="customer-home-frequently-ordered"
     aria-labelledby="customer-home-frequently-ordered-heading"
+    x-data="{ allRecent: false }"
 >
     <div class="space-y-2.5">
-        <div class="min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-x-3 lg:block">
             <h2
                 id="customer-home-frequently-ordered-heading"
                 class="text-base font-semibold tracking-tight text-pretty text-zinc-900 dark:text-zinc-50 sm:text-lg"
             >
                 {{ __('main.home_frequently_ordered') }}
             </h2>
-            <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400 sm:text-sm">
+            @if (count($items) > 2)
+                <button type="button" class="customer-mobile-recent-toggle lg:hidden"
+                    aria-expanded="false" x-bind:aria-expanded="allRecent.toString()"
+                    aria-controls="customer-mobile-recent-items" x-on:click="allRecent = !allRecent"
+                    data-test="customer-home-more-recent">
+                    <span x-text="allRecent ? @js(__('main.storefront_show_less')) : @js(__('main.storefront_show_more'))">{{ __('main.storefront_show_more') }}</span>
+                    <flux:icon icon="chevron-down" class="size-4" x-bind:class="{ 'rotate-180': allRecent }" />
+                </button>
+            @endif
+            <p class="hidden text-sm text-zinc-600 lg:block dark:text-zinc-300">
                 {{ __('main.home_frequently_ordered_hint') }}
             </p>
         </div>
@@ -79,6 +89,7 @@
             {{-- No edge-fade overlay: patterned page bg never matches a solid gradient, so fades read as a stuck shadow bar while swiping (esp. RTL). --}}
             <div class="relative" data-test="customer-home-frequently-ordered-rail">
                 <div
+                    id="customer-mobile-recent-items"
                     role="region"
                     aria-roledescription="{{ __('main.home_horizontal_rail') }}"
                     aria-label="{{ __('main.home_frequently_ordered') }}"
@@ -90,38 +101,34 @@
                             href="{{ route('home', ['package' => $item['id']]) }}"
                             wire:key="home-freq-{{ $item['id'] }}"
                             x-data
+                            data-package-name="{{ $item['name'] }}"
                             x-on:click="
                                 if ($event.metaKey || $event.ctrlKey || $event.shiftKey || $event.altKey || $event.button !== 0) { return; }
                                 $event.preventDefault();
-                                $dispatch('open-package-overlay', { packageId: {{ $item['id'] }} });
+                                $dispatch('open-package-overlay', { packageId: {{ $item['id'] }}, packageName: $el.dataset.packageName });
                             "
-                            class="group flex w-36 shrink-0 snap-start cursor-pointer flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white text-start shadow-sm transition-[border-color,box-shadow] hover:border-(--color-accent) focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent) active:border-(--color-accent) motion-reduce:transition-none dark:border-zinc-700 dark:bg-zinc-800 sm:w-40"
+                            class="group flex w-40 shrink-0 snap-start cursor-pointer items-center gap-2 px-2 lg:w-40 lg:flex-col lg:items-stretch lg:gap-0 lg:px-0 overflow-hidden rounded-xl border border-zinc-200 bg-white text-start shadow-sm transition-[border-color,box-shadow] hover:border-(--color-accent) focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent) active:border-(--color-accent) motion-reduce:transition-none dark:border-zinc-700 dark:bg-zinc-800 sm:w-40"
                             aria-label="{{ __('main.home_open_package_aria', ['name' => $item['name']]) }}"
                             title="{{ $item['name'] }}"
+                            @if ($loop->index >= 2)
+                                x-bind:data-mobile-recent-collapsed="allRecent ? null : ''"
+                            @endif
                             data-test="customer-home-frequently-ordered-item"
                             data-event="home-frequently-ordered-item"
                             data-package-id="{{ $item['id'] }}"
                         >
-                            <div class="aspect-[4/3] w-full overflow-hidden bg-zinc-100 dark:bg-zinc-900">
-                                <img
-                                    src="{{ $item['image'] }}"
-                                    alt=""
-                                    class="h-full w-full object-cover"
-                                    width="160"
-                                    height="120"
-                                    loading="lazy"
-                                    decoding="async"
-                                />
+                            <div class="size-9 shrink-0 overflow-hidden lg:aspect-square lg:size-auto lg:w-full lg:bg-zinc-100 dark:lg:bg-zinc-900">
+                                <x-storefront.catalog-image :src="$item['image']" class="rounded-2xl lg:rounded-none" />
                             </div>
-                            <div class="flex flex-1 flex-col gap-1 px-2.5 py-2">
+                            <div class="flex min-w-0 flex-1 flex-col gap-1 py-2 lg:px-2.5">
                                 <span class="line-clamp-2 text-xs font-semibold text-zinc-900 dark:text-zinc-100 sm:text-sm">
                                     {{ $item['name'] }}
                                 </span>
-                                <span class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                                <span class="hidden text-xs tabular-nums text-zinc-600 lg:block dark:text-zinc-300">
                                     {{ trans_choice('main.home_ordered_times', $item['times_ordered'], ['count' => $item['times_ordered']]) }}
                                 </span>
                                 <span
-                                    class="mt-auto inline-flex items-center gap-0.5 text-xs font-semibold text-(--color-accent-content) dark:text-(--color-accent)"
+                                    class="mt-auto hidden items-center lg:inline-flex gap-0.5 text-xs font-semibold text-(--color-accent-content) dark:text-(--color-accent)"
                                     data-test="home-package-open-affordance"
                                     aria-hidden="true"
                                 >

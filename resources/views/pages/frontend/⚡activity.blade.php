@@ -307,8 +307,11 @@ new #[Layout('layouts::frontend')] class extends Component
 };
 ?>
 
-<x-storefront.page
-    width="work"
+<x-storefront.customer-workspace
+    :title="__('messages.activity_page_title')"
+    :description="__('messages.activity_page_intro')"
+    :parent-href="route('account')"
+    :parent-label="__('main.account')"
     data-test="activity-page"
     data-section="activity-page"
     x-data="{
@@ -328,29 +331,20 @@ new #[Layout('layouts::frontend')] class extends Component
     "
 >
     <section class="storefront-section-stack">
-        <x-storefront.page-header
-            :title="__('messages.activity_page_title')"
-            :description="__('messages.activity_page_intro')"
-            :show-back="true"
-            :back-fallback="route('account')"
-        >
-            <x-slot:actions>
-                <div x-data x-cloak x-show="$wire.unreadCount > 0">
-                    <flux:button
-                        variant="ghost"
-                        size="sm"
-                        wire:click="markAllAsRead"
-                        wire:loading.attr="disabled"
-                        wire:target="markAllAsRead"
-                        data-test="activity-mark-all-read"
-                        aria-label="{{ __('messages.activity_mark_all_read_aria') }}"
-                    >
-                        <span wire:loading.remove wire:target="markAllAsRead">{{ __('messages.mark_all_read') }}</span>
-                        <span wire:loading wire:target="markAllAsRead" aria-live="polite">{{ __('messages.please_wait') }}</span>
-                    </flux:button>
-                </div>
-            </x-slot:actions>
-        </x-storefront.page-header>
+        <div x-data x-cloak x-show="$wire.unreadCount > 0" class="flex justify-end">
+            <flux:button
+                variant="outline"
+                class="min-h-11"
+                wire:click="markAllAsRead"
+                wire:loading.attr="disabled"
+                wire:target="markAllAsRead"
+                data-test="activity-mark-all-read"
+                aria-label="{{ __('messages.activity_mark_all_read_aria') }}"
+            >
+                <span wire:loading.remove wire:target="markAllAsRead">{{ __('messages.mark_all_read') }}</span>
+                <span wire:loading wire:target="markAllAsRead" aria-live="polite">{{ __('messages.please_wait') }}</span>
+            </flux:button>
+        </div>
 
         <x-activity.filter-bar
             :filter="$this->filter"
@@ -412,4 +406,4 @@ new #[Layout('layouts::frontend')] class extends Component
             </div>
         @endif
     </section>
-</x-storefront.page>
+</x-storefront.customer-workspace>

@@ -21,53 +21,53 @@
             {{ $source['unavailable_label'] ?? __('messages.transaction_related_unavailable') }}
         </p>
     @else
-        <dl class="mt-4 grid gap-3">
+        <dl class="mt-3 divide-y divide-zinc-100 dark:divide-zinc-800">
             @if (! empty($source['title']))
-                <div>
-                    <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.transaction_related_source') }}</dt>
-                    <dd class="mt-0.5 text-sm text-zinc-900 dark:text-zinc-100">{{ $source['title'] }}</dd>
+                <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2">
+                    <dt class="text-sm text-zinc-600 dark:text-zinc-300">{{ __('messages.transaction_related_source') }}</dt>
+                    <dd class="min-w-0 break-words text-start text-sm text-zinc-900 dark:text-zinc-100">{{ $source['title'] }}</dd>
                 </div>
             @endif
             @if (! empty($source['order_number']))
-                <div>
-                    <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.transaction_related_order') }}</dt>
-                    <dd class="mt-0.5 font-mono text-sm text-zinc-900 dark:text-zinc-100" dir="ltr">{{ $source['order_number'] }}</dd>
+                <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2">
+                    <dt class="text-sm text-zinc-600 dark:text-zinc-300">{{ __('messages.transaction_related_order') }}</dt>
+                    <dd class="min-w-0 break-words text-start font-mono text-sm text-zinc-900 dark:text-zinc-100"><bdi dir="ltr">{{ $source['order_number'] }}</bdi></dd>
                 </div>
             @endif
             @if (! empty($source['topup_public_ref']))
-                <div>
-                    <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.transaction_related_topup') }}</dt>
-                    <dd class="mt-0.5 font-mono text-sm text-zinc-900 dark:text-zinc-100" dir="ltr">{{ $source['topup_public_ref'] }}</dd>
+                <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2">
+                    <dt class="text-sm text-zinc-600 dark:text-zinc-300">{{ __('messages.transaction_related_topup') }}</dt>
+                    <dd class="min-w-0 break-words text-start font-mono text-sm text-zinc-900 dark:text-zinc-100"><bdi dir="ltr">{{ $source['topup_public_ref'] }}</bdi></dd>
                 </div>
             @endif
             @if (! empty($source['refund_public_ref']))
-                <div>
-                    <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.transaction_related_refund') }}</dt>
-                    <dd class="mt-0.5 font-mono text-sm text-zinc-900 dark:text-zinc-100" dir="ltr">{{ $source['refund_public_ref'] }}</dd>
+                <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2">
+                    <dt class="text-sm text-zinc-600 dark:text-zinc-300">{{ __('messages.transaction_related_refund') }}</dt>
+                    <dd class="min-w-0 break-words text-start font-mono text-sm text-zinc-900 dark:text-zinc-100"><bdi dir="ltr">{{ $source['refund_public_ref'] }}</bdi></dd>
                 </div>
             @endif
             @if (! empty($source['payment_method']))
-                <div>
-                    <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.transaction_payment_method') }}</dt>
-                    <dd class="mt-0.5 text-sm text-zinc-900 dark:text-zinc-100">{{ $source['payment_method'] }}</dd>
+                <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2">
+                    <dt class="text-sm text-zinc-600 dark:text-zinc-300">{{ __('messages.transaction_payment_method') }}</dt>
+                    <dd class="min-w-0 break-words text-start text-sm text-zinc-900 dark:text-zinc-100">{{ $source['payment_method'] }}</dd>
                 </div>
             @endif
             @if (! empty($source['product_label']))
-                <div>
-                    <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.transaction_product_summary') }}</dt>
-                    <dd class="mt-0.5 text-sm text-zinc-900 dark:text-zinc-100">{{ $source['product_label'] }}</dd>
+                <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2">
+                    <dt class="text-sm text-zinc-600 dark:text-zinc-300">{{ __('messages.transaction_product_summary') }}</dt>
+                    <dd class="min-w-0 break-words text-start text-sm text-zinc-900 dark:text-zinc-100">{{ $source['product_label'] }}</dd>
                 </div>
             @endif
             @if (! empty($source['customer_reason']))
-                <div>
-                    <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.transaction_adjustment_reason') }}</dt>
-                    <dd class="mt-0.5 text-sm text-zinc-900 dark:text-zinc-100">{{ $source['customer_reason'] }}</dd>
+                <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2">
+                    <dt class="text-sm text-zinc-600 dark:text-zinc-300">{{ __('messages.transaction_adjustment_reason') }}</dt>
+                    <dd class="min-w-0 break-words text-start text-sm text-zinc-900 dark:text-zinc-100">{{ $source['customer_reason'] }}</dd>
                 </div>
             @endif
             @if (! empty($source['description']))
-                <div>
-                    <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.details') }}</dt>
-                    <dd class="mt-0.5 text-sm text-zinc-900 dark:text-zinc-100">{{ $source['description'] }}</dd>
+                <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2">
+                    <dt class="text-sm text-zinc-600 dark:text-zinc-300">{{ __('messages.details') }}</dt>
+                    <dd class="min-w-0 break-words text-start text-sm text-zinc-900 dark:text-zinc-100">{{ $source['description'] }}</dd>
                 </div>
             @endif
         </dl>
@@ -77,7 +77,7 @@
                 <a
                     href="{{ $source['href'] }}"
                     wire:navigate
-                    class="text-sm font-medium text-(--color-accent) hover:underline"
+                    class="inline-flex min-h-11 items-center rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-800"
                     data-test="transaction-source-link"
                 >
                     {{ $source['destination_label'] }}

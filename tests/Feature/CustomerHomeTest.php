@@ -27,6 +27,7 @@ test('guest home keeps marketing sections and omits customer home', function () 
     $response->assertSee('data-section="homepage-section-of-packages"', false);
     $response->assertDontSee('data-test="customer-home"', false);
     $response->assertDontSee('data-test="customer-home-workspace"', false);
+    $response->assertDontSee('data-test="desktop-customer-store-search"', false);
     $response->assertDontSee('data-test="customer-home-frequently-ordered"', false);
 });
 
@@ -55,7 +56,7 @@ test('authenticated home renders M4.9.2 zones without marketing chrome', functio
     $response->assertDontSee('data-section="homepage-section-of-categories"', false);
 });
 
-test('authenticated home hierarchy is command then personal then browse then catalog', function () {
+test('authenticated home puts categories between search and personal suggestions', function () {
     $user = User::factory()->create();
 
     $html = $this->actingAs($user)->get(route('home'))->assertOk()->getContent();
@@ -69,9 +70,9 @@ test('authenticated home hierarchy is command then personal then browse then cat
         ->and($personal)->not->toBeFalse()
         ->and($browse)->not->toBeFalse()
         ->and($catalog)->not->toBeFalse()
-        ->and($command)->toBeLessThan($personal)
-        ->and($personal)->toBeLessThan($browse)
-        ->and($browse)->toBeLessThan($catalog);
+        ->and($command)->toBeLessThan($browse)
+        ->and($browse)->toBeLessThan($personal)
+        ->and($personal)->toBeLessThan($catalog);
 });
 
 test('authenticated home body omits wallet strip quick actions and recent orders', function () {
@@ -234,8 +235,9 @@ test('authenticated home shows category chips instead of category explorer grid'
         ->assertSeeHtml('data-test="customer-home-category-rail"')
         ->assertSeeHtml('data-test="customer-home-category-scroller"')
         ->assertSee(__('main.home_browse_hint'), false)
-        ->assertSee(__('main.home_popular_packages'), false)
-        ->assertSee(__('main.home_catalog_shelf_hint'), false)
+        ->assertSee(__('main.storefront_catalog_heading'), false)
+        ->assertSee(__('main.storefront_catalog_help'), false)
+        ->assertSeeHtml('data-test="customer-home-all-categories"')
         ->assertSee('Chip Category', false)
         ->assertDontSeeHtml('data-test="homepage-categories-grid"')
         ->getContent();
@@ -326,7 +328,7 @@ test('package and frequently ordered cards expose open affordance', function () 
         ->assertSeeHtml('snap-proximity');
 });
 
-test('authenticated home command owns a single hero search without shell duplicates', function () {
+test('authenticated home gives desktop and narrow screens separate search controls', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
@@ -334,6 +336,8 @@ test('authenticated home command owns a single hero search without shell duplica
         ->assertOk()
         ->assertSee(__('main.home_search_placeholder'), false)
         ->assertSeeHtml('id="customer-home-package-search-input"')
+        ->assertSeeHtml('id="desktop-customer-store-search-input"')
+        ->assertSeeHtml('data-test="desktop-customer-store-search"')
         ->assertSeeHtml('data-search-size="hero"')
         ->assertSeeHtml('data-test="customer-home-shopping-lead"')
         ->assertDontSee('data-test="mobile-search-toggle"', false)
@@ -347,6 +351,7 @@ test('frequently ordered empty state guides toward shopping', function () {
         ->get(route('home'))
         ->assertOk()
         ->assertSeeHtml('data-test="customer-home-frequently-ordered-empty"')
+        ->assertSeeHtml('customer-store-personal hidden lg:block')
         ->assertSee(__('main.home_frequently_ordered_empty_lead'), false)
         ->assertSeeHtml('data-test="customer-home-freq-empty-search"')
         ->assertSeeHtml('data-test="customer-home-freq-empty-categories"')
@@ -364,7 +369,7 @@ test('authenticated home exposes main landmark heading and equal section titles'
 
     expect($html)
         ->toContain('id="customer-home-main"')
-        ->toContain('class="sr-only">'.e(__('main.homepage')))
+        ->toContain(e(__('main.storefront_store')).'</h1>')
         ->toContain('id="customer-home-frequently-ordered-heading"')
         ->toContain('id="customer-home-categories-heading"')
         ->toContain('id="customer-home-packages-heading"')

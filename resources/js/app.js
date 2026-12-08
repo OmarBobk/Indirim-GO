@@ -34,6 +34,39 @@ document.addEventListener('alpine:init', () => {
         },
     }));
 
+    Alpine.data('packageCartFeedback', () => ({
+        message: '',
+        announcement: '',
+        timeout: null,
+        show(event) {
+            const message = event.detail?.message;
+            if (! message || ! this.$el.closest('dialog[open]')) {
+                return;
+            }
+
+            // An open native dialog is above the page-wide toast in the browser’s top layer.
+            event.preventDefault();
+            clearTimeout(this.timeout);
+            this.message = message;
+            this.announcement = '';
+            this.$nextTick(() => {
+                if (this.message === message) {
+                    this.announcement = message;
+                }
+            });
+            this.timeout = setTimeout(() => this.clear(), 5000);
+        },
+        clear() {
+            clearTimeout(this.timeout);
+            this.timeout = null;
+            this.message = '';
+            this.announcement = '';
+        },
+        destroy() {
+            clearTimeout(this.timeout);
+        },
+    }));
+
     Alpine.data('dashboardHeroChart', ({ chartSeries, activeRange, chartPresets, initialChartFilter }) => ({
         selectedSeries: 'earnings',
         activeRange,
@@ -976,12 +1009,16 @@ document.addEventListener('alpine:init', () => {
 
             if (product?.name) {
                 const message = this.formatMessage(this.addToCartMessageTemplate, { name: product.name });
-                window.Toaster?.success(message);
-                window.dispatchEvent(new CustomEvent('cart-item-added', {
+                const showPageToast = window.dispatchEvent(new CustomEvent('cart-item-added', {
+                    cancelable: true,
                     detail: {
                         name: product.name,
+                        message,
                     },
                 }));
+                if (showPageToast) {
+                    window.Toaster?.success(message);
+                }
             }
         },
         setServerRequirementError(payload) {
@@ -1897,6 +1934,7 @@ document.addEventListener('alpine:init', () => {
         hint: '',
         activeIndex: -1,
         abortController: null,
+        searchTimer: null,
         searchUrl: config.searchUrl,
         minLength: config.minLength ?? 2,
         pricesVisible: config.pricesVisible ?? false,
@@ -1927,7 +1965,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         get activeDescendantId() {
-            if (this.activeIndex < 0 || ! this.results[this.activeIndex]) {
+            if (!this.panelOpen || this.activeIndex < 0 || !this.results[this.activeIndex]) {
                 return null;
             }
 
@@ -1935,7 +1973,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         onFocus() {
-            if (this.query.trim().length >= this.minLength) {
+            if (this.query.trim().length >= this.minLength && (this.loading || this.hint || this.results.length)) {
                 this.panelOpen = true;
             }
         },
@@ -1945,16 +1983,46 @@ document.addEventListener('alpine:init', () => {
             this.activeIndex = -1;
         },
 
+        cancelSearch() {
+            clearTimeout(this.searchTimer);
+            this.searchTimer = null;
+            this.abortController?.abort();
+            this.abortController = null;
+            this.loading = false;
+        },
+
+        destroy() {
+            this.cancelSearch();
+        },
+
         clear() {
-            this.query = '';
+            this.updateQuery('');
+        },
+
+        updateQuery(query) {
+            this.cancelSearch();
+            this.query = query;
             this.results = [];
             this.hint = '';
             this.activeIndex = -1;
-            this.panelOpen = false;
-            if (this.abortController) {
-                this.abortController.abort();
-                this.abortController = null;
+            const term = query.trim();
+            this.panelOpen = term.length > 0;
+
+            if (term.length < this.minLength) {
+                this.hint = this.panelOpen ? this.strings.typeMore : '';
+
+                return;
             }
+
+            this.loading = true;
+            this.searchTimer = setTimeout(() => this.search(term), 300);
+        },
+
+        scrollToActive() {
+            this.$nextTick(() => {
+                const el = document.getElementById(this.activeDescendantId);
+                el?.scrollIntoView({ block: 'nearest' });
+            });
         },
 
         moveActive(delta) {
@@ -1975,10 +2043,7 @@ document.addEventListener('alpine:init', () => {
                 }
             }
 
-            this.$nextTick(() => {
-                const el = document.getElementById(this.activeDescendantId);
-                el?.scrollIntoView({ block: 'nearest' });
-            });
+            this.scrollToActive();
         },
 
         onKeydown(event) {
@@ -2019,6 +2084,7 @@ document.addEventListener('alpine:init', () => {
             if (key === 'Home' && this.results.length > 0) {
                 event.preventDefault();
                 this.activeIndex = 0;
+                this.scrollToActive();
 
                 return;
             }
@@ -2026,6 +2092,7 @@ document.addEventListener('alpine:init', () => {
             if (key === 'End' && this.results.length > 0) {
                 event.preventDefault();
                 this.activeIndex = this.results.length - 1;
+                this.scrollToActive();
 
                 return;
             }
@@ -2036,33 +2103,13 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
-        async search() {
-            const term = this.query.trim();
-            this.activeIndex = -1;
-
-            if (term.length < this.minLength) {
-                this.results = [];
-                this.hint = term.length === 0 ? '' : this.strings.typeMore;
-                this.panelOpen = term.length > 0;
-                this.loading = false;
-
-                return;
-            }
-
-            this.panelOpen = true;
-            this.loading = true;
-            this.hint = '';
-
-            if (this.abortController) {
-                this.abortController.abort();
-            }
-
-            this.abortController = new AbortController();
+        async search(term) {
+            const controller = new AbortController();
+            this.abortController = controller;
 
             try {
                 const url = new URL(this.searchUrl, window.location.origin);
                 url.searchParams.set('q', term);
-
                 const response = await fetch(url.toString(), {
                     method: 'GET',
                     headers: {
@@ -2070,28 +2117,29 @@ document.addEventListener('alpine:init', () => {
                         'X-Requested-With': 'XMLHttpRequest',
                     },
                     credentials: 'same-origin',
-                    signal: this.abortController.signal,
+                    signal: controller.signal,
                 });
 
                 if (!response.ok) {
-                    this.results = [];
-                    this.hint = this.strings.noResults;
-
-                    return;
+                    throw new Error('Search failed');
                 }
 
                 const payload = await response.json();
-                this.results = Array.isArray(payload?.data) ? payload.data : [];
-                this.hint = this.results.length === 0 ? this.strings.noResults : '';
-            } catch (error) {
-                if (error?.name === 'AbortError') {
+                if (controller.signal.aborted || this.query.trim() !== term) {
                     return;
                 }
 
-                this.results = [];
-                this.hint = this.strings.noResults;
+                this.results = Array.isArray(payload?.data) ? payload.data : [];
+                this.hint = this.results.length === 0 ? this.strings.noResults : '';
+            } catch {
+                if (!controller.signal.aborted && this.query.trim() === term) {
+                    this.hint = this.strings.error;
+                }
             } finally {
-                this.loading = false;
+                if (!controller.signal.aborted) {
+                    this.loading = false;
+                    this.abortController = null;
+                }
             }
         },
 
@@ -2120,7 +2168,7 @@ document.addEventListener('alpine:init', () => {
             }
 
             this.closePanel();
-            this.$dispatch('open-package-overlay', { packageId: pkg.id });
+            this.$dispatch('open-package-overlay', { packageId: pkg.id, packageName: pkg.name });
         },
     }));
 

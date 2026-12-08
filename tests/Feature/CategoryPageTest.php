@@ -50,3 +50,18 @@ it('returns 404 for inactive category pages', function () {
     $this->get(route('categories.show', ['category' => $inactiveCategory->slug]))
         ->assertNotFound();
 });
+
+it('renders catalog thumbnail shells without cropping or duplicate accessible names', function (): void {
+    $url = asset('images/icons/category-placeholder.svg');
+    $html = \Illuminate\Support\Facades\Blade::render('<x-storefront.catalog-image />');
+
+    expect($html)->toContain('src="'.$url.'"')
+        ->toContain('data-catalog-fallback="'.$url.'"')
+        ->toContain('object-contain')
+        ->toContain('alt=""')
+        ->toContain('width="160"')
+        ->toContain('height="160"');
+
+    $dynamic = \Illuminate\Support\Facades\Blade::render('<x-storefront.catalog-image source-expression="item.image" />');
+    expect($dynamic)->toContain('x-bind:src="item.image || $el.dataset.catalogFallback"');
+});

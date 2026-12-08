@@ -120,36 +120,32 @@ new #[Layout('layouts::frontend')] class extends Component
     @afterprint.window="$wire.clearPrinting()"
 >
     <x-storefront.page width="work" class="transaction-detail-screen">
-        <div class="storefront-section-stack transaction-detail-no-print-nav">
-            <x-storefront.page-header
-                :title="__('messages.transaction_detail_title')"
-                :description="$detail['public_reference'] ?? ''"
-                :show-back="true"
-                :back-fallback="route('wallet.transactions.index')"
-            />
-
+        <div class="space-y-4 print:hidden">
             <x-wallet.financial-centre-nav active="transactions" />
+
+            <div
+                class="space-y-4"
+                wire:key="tx-detail-{{ $detail['stable_key'] ?? $this->publicRef }}"
+                aria-live="polite"
+                aria-label="{{ $detail['a11y']['region'] ?? '' }}"
+            >
+                <div class="storefront-card storefront-card--pad-md">
+                    <x-wallet.transaction-detail-header :detail="$detail" />
+                    <x-wallet.transaction-facts :detail="$detail" />
+                </div>
+
+                <x-wallet.transaction-source :detail="$detail" />
+
+                <x-wallet.transaction-balance-impact :detail="$detail" />
+
+                @if (count($detail['timeline'] ?? []) > 1)
+                    <x-wallet.transaction-timeline :timeline="$detail['timeline']" />
+                @endif
+
+                <x-wallet.transaction-actions :detail="$detail" />
+            </div>
         </div>
 
-        <div
-            class="storefront-section-stack"
-            wire:key="tx-detail-{{ $detail['stable_key'] ?? $this->publicRef }}"
-            aria-live="polite"
-            aria-label="{{ $detail['a11y']['region'] ?? '' }}"
-        >
-            <x-wallet.transaction-detail-header :detail="$detail" />
-
-            <x-wallet.transaction-facts :detail="$detail" />
-
-            <x-wallet.transaction-balance-impact :detail="$detail" />
-
-            <x-wallet.transaction-source :detail="$detail" />
-
-            <x-wallet.transaction-timeline :timeline="$detail['timeline'] ?? []" />
-
-            <x-wallet.transaction-actions :detail="$detail" class="transaction-detail-no-print" />
-
-            <x-wallet.transaction-receipt :detail="$detail" />
-        </div>
+        <x-wallet.transaction-receipt :detail="$detail" />
     </x-storefront.page>
 </div>

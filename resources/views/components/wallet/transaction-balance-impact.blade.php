@@ -19,18 +19,18 @@
     </h2>
 
     @if ($hasSnapshots)
-        <dl class="mt-4 grid gap-3 sm:grid-cols-2">
-            <div>
-                <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.transaction_balance_before') }}</dt>
-                <dd class="mt-0.5 text-sm font-medium tabular-nums text-zinc-900 dark:text-zinc-100" dir="ltr">
+        <dl class="mt-3 divide-y divide-zinc-100 dark:divide-zinc-800">
+            <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2">
+                <dt class="text-sm text-zinc-600 dark:text-zinc-300">{{ __('messages.transaction_balance_before') }}</dt>
+                <dd class="min-w-0 break-words text-start text-sm font-medium tabular-nums text-zinc-900 dark:text-zinc-100"><bdi dir="ltr">
                     {{ $before['formatted'] ?? '—' }}
-                </dd>
+                </bdi></dd>
             </div>
-            <div>
-                <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.transaction_balance_after') }}</dt>
-                <dd class="mt-0.5 text-sm font-medium tabular-nums text-zinc-900 dark:text-zinc-100" dir="ltr">
+            <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2">
+                <dt class="text-sm text-zinc-600 dark:text-zinc-300">{{ __('messages.transaction_balance_after') }}</dt>
+                <dd class="min-w-0 break-words text-start text-sm font-medium tabular-nums text-zinc-900 dark:text-zinc-100"><bdi dir="ltr">
                     {{ $after['formatted'] ?? '—' }}
-                </dd>
+                </bdi></dd>
             </div>
         </dl>
     @else

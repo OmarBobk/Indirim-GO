@@ -116,6 +116,7 @@ test('orders page uses foundation layout markers and status-first card hierarchy
         ->get('/orders')
         ->assertOk()
         ->assertSee('data-test="orders-page"', false)
+        ->assertSee('data-test="customer-store-nav-orders.index"', false)
         ->assertSee('data-test="orders-header"', false)
         ->assertSee('data-test="orders-summary-strip-placeholder"', false)
         ->assertSee('data-test="orders-search"', false)
@@ -564,7 +565,7 @@ test('orders list refund button requests refund for failed fulfillment', functio
     expect(data_get($fulfillment->fresh()->meta, 'refund.status'))->toBe(WalletTransaction::STATUS_PENDING);
 });
 
-test('orders list shows package requirement labels for requirement keys', function () {
+test('order list keeps requirement values in the detail page', function () {
     $user = User::factory()->create();
     $package = Package::factory()->create();
     PackageRequirement::factory()->create([
@@ -613,7 +614,13 @@ test('orders list shows package requirement labels for requirement keys', functi
     $this->actingAs($user)
         ->get('/orders')
         ->assertOk()
-        ->assertSee('Player display name:', false)
+        ->assertSee($order->order_number)
+        ->assertDontSee('Player display name:', false)
+        ->assertDontSee('abc-123', false)
+        ->assertDontSee('data-test="order-card-units-toggle"', false);
+    $this->get(route('orders.show', $order->order_number))
+        ->assertOk()
+        ->assertSee('Player display name', false)
         ->assertSee('abc-123', false);
 });
 

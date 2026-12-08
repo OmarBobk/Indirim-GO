@@ -23,6 +23,11 @@
                 <div class="mt-1 text-amber-700 dark:text-amber-400">{{ __('messages.admin_usd_try_rate_missing') }}</div>
             @endif
         </div>
+    @elseif ($variant === 'customer-store')
+        <div data-test="admin-usd-try-rate-storefront" class="customer-store-rate shrink-0 text-xs tabular-nums"
+             title="{{ filled($rateDisplay) ? '1 USD = '.$rateDisplay.' TRY' : __('messages.admin_usd_try_rate_missing') }}">
+            <bdi dir="ltr">{{ filled($rateDisplay) ? '1 USD ≈ '.number_format((float) $rateDisplay, 2, '.', '').' TRY' : 'USD/TRY —' }}</bdi>
+        </div>
     @else
         <div
             data-test="admin-usd-try-rate-storefront"

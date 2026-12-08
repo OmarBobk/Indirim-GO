@@ -135,7 +135,7 @@ final class CustomerOrderCardPresenter
         return [
             'href' => route('orders.show', $order->order_number),
             'orderNumber' => (string) $order->order_number,
-            'formattedDate' => $order->created_at?->format('M d, Y H:i') ?? '—',
+            'formattedDate' => $order->created_at?->locale(app()->getLocale())->translatedFormat('d M Y, H:i') ?? '—',
             'formattedTotal' => $this->formatAmount($order->total, (string) $order->currency),
             'showPrices' => $this->pricesVisible,
             'status' => $this->unifiedStatus($order),

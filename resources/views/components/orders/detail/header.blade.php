@@ -1,18 +1,7 @@
-@props([
-    'orderNumber',
-    'formattedDate',
-])
+@props(['orderNumber', 'formattedDate'])
 
-<div class="flex flex-wrap items-center justify-between gap-4">
-    <div class="space-y-1">
-        <flux:heading size="lg" class="text-zinc-900 dark:text-zinc-100">
-            {{ __('messages.order_details') }}
-        </flux:heading>
-        <flux:text class="text-sm text-zinc-600 dark:text-zinc-400">
-            {{ $orderNumber }}
-        </flux:text>
-    </div>
-    <div class="text-sm text-zinc-600 dark:text-zinc-400">
-        {{ $formattedDate }}
-    </div>
+<div class="space-y-1">
+    <p class="customer-page-muted text-sm">{{ __('messages.orders') }} / <bdi>{{ $orderNumber }}</bdi></p>
+    <h1 class="customer-store-title text-2xl font-bold lg:text-3xl">{{ __('messages.order_details') }}</h1>
+    <p class="customer-page-muted text-sm"><bdi>{{ $orderNumber }}</bdi> <span aria-hidden="true">·</span> {{ $formattedDate }}</p>
 </div>

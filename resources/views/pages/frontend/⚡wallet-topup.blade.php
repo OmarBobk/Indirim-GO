@@ -93,6 +93,16 @@ new #[Layout('layouts::frontend')] class extends Component
         return PaymentMethod::query()->active()->ordered()->get();
     }
 
+    #[Computed]
+    public function inputCurrency(): string
+    {
+        $rate = WebsiteSetting::getUsdTryRate();
+
+        return strtoupper((string) auth()->user()?->preferred_currency) === 'TRY' && $rate !== null && $rate > 0
+            ? 'TRY'
+            : 'USD';
+    }
+
     public function submitTopup(): void
     {
         if ($this->hasPendingTopup) {
@@ -110,6 +120,7 @@ new #[Layout('layouts::frontend')] class extends Component
                 (int) $validated['paymentMethodId'],
                 (bool) $validated['attachProof'],
                 $this->attachProof ? $this->proofFile : null,
+                $this->inputCurrency,
             );
         } catch (ValidationException $exception) {
             throw $exception;
@@ -137,96 +148,129 @@ new #[Layout('layouts::frontend')] class extends Component
 ?>
 
 @php
-    $topupDisplayCurrency = 'USD';
-    $topupRate = WebsiteSetting::getUsdTryRate();
-    if (strtoupper((string) (auth()->user()?->preferred_currency ?? 'USD')) === 'TRY' && $topupRate !== null && $topupRate > 0) {
-        $topupDisplayCurrency = 'TRY';
-    }
+    $topupDisplayCurrency = $this->inputCurrency;
     $topupCurrencySign = $topupDisplayCurrency === 'TRY' ? '₺' : '$';
 @endphp
 
-<x-storefront.page
-    width="focus"
+<main class="storefront-page storefront-page--browse customer-store customer-inner-page customer-wallet mx-auto w-full"
     data-test="wallet-topup-page"
     data-wallet-payment-root
-    x-data="{ get selectedId() { return $wire.paymentMethodId }, set selectedId(value) { $wire.paymentMethodId = value } }"
+    x-data="{
+        methods: @js((object) $this->activePaymentMethods->pluck('name', 'id')->all()),
+        get selectedId() { return $wire.paymentMethodId },
+        set selectedId(value) { $wire.paymentMethodId = value },
+        get amount() {
+            const raw = String($wire.topupAmount ?? '').trim();
+            const value = Number(raw);
+            return raw && Number.isFinite(value) && value > 0
+                ? value.toLocaleString(@js(app()->getLocale()), { minimumFractionDigits: 2, maximumFractionDigits: 20 })
+                : '—';
+        },
+    }"
 >
-    <x-storefront.page-header
-        :title="__('messages.wallet_add_funds')"
-        :description="__('messages.wallet_topup_intro')"
-        :show-back="true"
-        :back-fallback="route('wallet')"
-    />
+    <x-home.desktop-nav />
+    <div class="customer-inner-content storefront-section-stack">
+        <header class="space-y-1">
+            <a href="{{ route('wallet') }}" wire:navigate class="customer-wallet-link">{{ __('messages.financial_overview_title') }}</a>
+            <h1 class="customer-store-title text-2xl font-bold lg:text-3xl">{{ __('messages.wallet_add_funds') }}</h1>
+            <p class="customer-page-muted text-sm">{{ __('messages.wallet_topup_intro') }}</p>
+        </header>
 
-    @if ($this->hasPendingTopup)
-        <flux:callout class="mb-6" variant="warning" icon="clock">
-            {{ __('messages.wallet_topup_pending_banner') }}
-        </flux:callout>
-    @else
-        <section class="storefront-card storefront-card--pad-md">
-            <form class="space-y-5" wire:submit.prevent="submitTopup">
-                <flux:input
-                    class:input="focus:!border-(--color-accent) focus:!border-1 focus:!ring-0 focus:!outline-none focus:!ring-offset-0"
-                    name="topupAmount"
-                    label="{{ __('messages.amount').' ('.$topupCurrencySign.')' }}"
-                    wire:model.defer="topupAmount"
-                    placeholder="0.00"
-                />
-
-                <div class="flex flex-wrap gap-2">
-                    @foreach ([10, 25, 50, 100] as $preset)
-                        <flux:button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            wire:click="$set('topupAmount', '{{ $preset }}')"
-                        >
-                            {{ $topupCurrencySign }}{{ $preset }}
-                        </flux:button>
-                    @endforeach
-                </div>
-
-                <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-3 dark:border-zinc-800 dark:bg-zinc-800/60">
-                    <div class="min-w-0 flex-1 space-y-1 pe-2">
-                        <flux:text class="text-sm font-medium text-zinc-800 dark:text-zinc-200">{{ __('messages.topup_attach_proof_toggle') }}</flux:text>
-                        <flux:text class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.topup_attach_proof_hint') }}</flux:text>
-                    </div>
-                    <flux:switch
-                        class="shrink-0 focus:!border-(--color-accent) focus:!border-1 focus:!ring-0 focus:!outline-none focus:!ring-offset-0"
-                        wire:model.live="attachProof"
+        @if ($this->hasPendingTopup)
+            <flux:callout variant="warning" icon="clock" data-test="wallet-topup-already-pending">
+                {{ __('messages.wallet_topup_pending_banner') }}
+            </flux:callout>
+        @elseif ($this->activePaymentMethods->isEmpty())
+            <flux:callout variant="warning" icon="information-circle" data-test="wallet-topup-no-methods">
+                {{ __('messages.wallet_topup_no_methods') }}
+            </flux:callout>
+        @else
+            <form class="customer-topup-form" wire:submit.prevent="submitTopup">
+                <section class="storefront-card storefront-card--pad-md min-w-0 space-y-5">
+                    <h2 class="text-lg font-bold">{{ __('messages.wallet_topup_form_heading') }}</h2>
+                    <flux:input
+                        name="topupAmount"
+                        label="{{ __('messages.amount').' ('.$topupCurrencySign.')' }}"
+                        wire:model="topupAmount"
+                        inputmode="decimal"
+                        dir="ltr"
+                        placeholder="0.00"
                     />
-                </div>
 
-                @if ($attachProof)
-                    <flux:field>
-                        <flux:label>{{ __('messages.proof_of_payment') }}</flux:label>
-                        <input
-                            type="file"
-                            name="proofFile"
-                            accept=".jpg,.jpeg,.png,.webp,.pdf"
-                            wire:model.defer="proofFile"
-                            class="block w-full text-sm text-zinc-600 file:mr-4 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-zinc-800 hover:file:bg-zinc-200 dark:text-zinc-400 dark:file:bg-zinc-700 dark:file:text-zinc-200 dark:hover:file:bg-zinc-600"
+                    <div class="flex flex-wrap gap-2">
+                        @foreach ([10, 25, 50, 100] as $preset)
+                            <flux:button
+                                type="button"
+                                variant="outline"
+                                class="min-h-11"
+                                wire:click="$set('topupAmount', '{{ $preset }}')"
+                                x-bind:aria-pressed="Number($wire.topupAmount) === {{ $preset }} ? 'true' : 'false'"
+                            >
+                                {{ $topupCurrencySign }}{{ $preset }}
+                            </flux:button>
+                        @endforeach
+                    </div>
+
+                    <x-wallet.payment-methods :methods="$this->activePaymentMethods" />
+
+                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-3 dark:border-zinc-800 dark:bg-zinc-800/60">
+                        <div class="min-w-0 flex-1 space-y-1 pe-2">
+                            <flux:text id="topup-proof-toggle-label" class="text-sm font-medium text-zinc-800 dark:text-zinc-200">{{ __('messages.topup_attach_proof_toggle') }}</flux:text>
+                            <flux:text class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.topup_attach_proof_hint') }}</flux:text>
+                        </div>
+                        <flux:switch
+                            class="shrink-0" aria-labelledby="topup-proof-toggle-label"
+                            wire:model.live="attachProof"
                         />
-                    </flux:field>
-                    @error('proofFile')
-                        <flux:text class="text-xs text-red-600">{{ $message }}</flux:text>
-                    @enderror
-                @endif
+                    </div>
 
-                <x-wallet.payment-methods
-                    :methods="$this->activePaymentMethods"
-                />
+                    @if ($attachProof)
+                        <flux:field>
+                            <label for="wallet-topup-proof" class="text-sm font-semibold">{{ __('messages.proof_of_payment') }}</label>
+                            <input
+                                type="file"
+                                id="wallet-topup-proof"
+                                name="proofFile"
+                                accept=".jpg,.jpeg,.png,.webp,.pdf"
+                                wire:model.defer="proofFile"
+                                class="block min-w-0 w-full text-sm text-zinc-600 file:me-2 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-zinc-800 hover:file:bg-zinc-200 dark:text-zinc-400 dark:file:bg-zinc-700 dark:file:text-zinc-200 dark:hover:file:bg-zinc-600"
+                            />
+                        </flux:field>
+                        @error('proofFile')
+                            <flux:text class="text-xs text-red-600">{{ $message }}</flux:text>
+                        @enderror
+                    @endif
 
-                <flux:button
-                    type="submit"
-                    variant="primary"
-                    class="w-full justify-center !bg-accent !text-accent-foreground hover:!bg-accent-hover"
-                    wire:loading.attr="disabled"
-                >
-                    <span wire:loading.remove>{{ __('messages.submit_topup') }}</span>
-                    <span wire:loading>{{ __('messages.please_wait') }}</span>
-                </flux:button>
+                </section>
+
+                <section class="storefront-card storefront-card--pad-md min-w-0 space-y-4" data-test="wallet-topup-summary">
+                    <h2 class="text-lg font-bold">{{ __('messages.wallet_topup_summary') }}</h2>
+                    <dl class="space-y-2 text-sm">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <dt class="customer-page-muted">{{ __('messages.amount') }}</dt>
+                            <dd class="font-bold" dir="ltr">
+                                <span data-test="wallet-topup-summary-amount" x-text="amount">—</span>
+                                {{ $topupDisplayCurrency }}
+                            </dd>
+                        </div>
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <dt class="customer-page-muted">{{ __('messages.transaction_payment_method') }}</dt>
+                            <dd class="min-w-0 break-words font-bold" data-test="wallet-topup-summary-method" x-text="methods[selectedId] ?? '—'">—</dd>
+                        </div>
+                    </dl>
+                    <flux:button
+                        type="submit"
+                        variant="primary"
+                        class="min-h-11 w-full justify-center !bg-accent !text-accent-foreground hover:!bg-accent-hover"
+                        wire:loading.attr="disabled"
+                        data-test="wallet-topup-submit"
+                    >
+                        <span wire:loading.remove wire:target="submitTopup,proofFile">{{ __('messages.submit_topup') }}</span>
+                        <span wire:loading wire:target="submitTopup,proofFile">{{ __('messages.please_wait') }}</span>
+                    </flux:button>
+                    <p class="customer-page-muted text-sm">{{ __('messages.wallet_topup_summary_hint') }}</p>
+                </section>
             </form>
-        </section>
-    @endif
-</x-storefront.page>
+        @endif
+    </div>
+</main>

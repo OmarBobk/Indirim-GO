@@ -445,21 +445,14 @@ new #[Layout('layouts::frontend')] class extends Component
     $cartAmountMaskEn = str_starts_with($cartLocaleTag, 'en');
     $cartMaskDec = $cartAmountMaskEn ? '.' : ',';
     $cartMaskThousands = $cartAmountMaskEn ? ',' : '.';
-    $cartImageFallback = asset('images/promotions/promo-placeholder.svg');
     $cartInputClass = 'h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-700 shadow-sm outline-none transition placeholder:text-zinc-400 focus:border-(--color-accent) focus:ring-2 focus:ring-(--color-accent)/15 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500';
     $cartMoney = FrontendMoney::for(auth()->user());
     $cartPricesVisible = \App\Models\WebsiteSetting::getPricesVisible();
 @endphp
 
 <div
-    class="storefront-page storefront-page--browse"
-    x-data="{
-        itemsLabel: @js(__('messages.items')),
-        itemLabel: @js(__('messages.item')),
-        cartCountHeading(c) {
-            return c === 1 ? `${c} ${this.itemLabel}` : `${c} ${this.itemsLabel}`;
-        },
-    }"
+    class="customer-cart storefront-page storefront-page--browse"
+    x-data
     x-init="
         $store.cart.init();
         $store.cart.showCartRequirementErrors = false;
@@ -508,18 +501,53 @@ new #[Layout('layouts::frontend')] class extends Component
             </flux:text>
         </flux:callout>
     @endif
-    <div class="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <section class="flex-1">
+    <div role="alert" aria-atomic="true">
+        @if ($checkoutError)
+            <flux:callout variant="warning" icon="exclamation-triangle" class="mb-4" data-test="cart-checkout-error">
+                {{ $checkoutError }}
+            </flux:callout>
+        @endif
+    </div>
+    <div role="status" aria-atomic="true">
+        @if ($checkoutSuccess)
+            <flux:callout variant="success" icon="check-circle" class="mb-4" data-test="cart-checkout-success">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p>{{ $checkoutSuccess }}</p>
+                    @if ($lastOrderNumber)
+                        <flux:button as="a" href="{{ route('orders.show', $lastOrderNumber) }}" wire:navigate
+                            variant="outline" class="min-h-11" data-test="cart-checkout-view-order">
+                            {{ __('messages.view_order') }}
+                        </flux:button>
+                    @endif
+                </div>
+            </flux:callout>
+        @endif
+    </div>
+    <div class="customer-cart-layout flex flex-col gap-6 lg:flex-row lg:items-start">
+        <section class="min-w-0 flex-1">
             <div class="storefront-card storefront-card--pad-md">
                 <div class="flex items-center justify-between gap-3">
-                    <flux:heading size="lg" class="storefront-type-title text-zinc-900 dark:text-zinc-100">
+                    <flux:heading size="lg" class="customer-store-title storefront-type-title text-zinc-900 dark:text-zinc-100">
                         {{ __('main.my_cart') }}
                     </flux:heading>
-                    <span
-                        class="text-sm tabular-nums text-zinc-500 dark:text-zinc-400"
-                        x-text="cartCountHeading($store.cart.count)"
-                        x-show="$store.cart.count > 0"
-                    ></span>
+                    <div class="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+                        <span
+                            class="text-sm tabular-nums text-zinc-500 dark:text-zinc-400"
+                            x-text="@js(__('main.cart_item_count')).replace(':count', $store.cart.count)"
+                            x-show="$store.cart.count > 0"
+                        ></span>
+                        @auth
+                            <a
+                                href="{{ route('home') }}"
+                                wire:navigate
+                                class="customer-store-secondary inline-flex min-h-11 items-center rounded-lg border border-zinc-200 px-3 text-sm font-semibold dark:border-zinc-700"
+                                x-show="$store.cart.count > 0"
+                                x-cloak
+                            >
+                                {{ __('main.continue_shopping') }}
+                            </a>
+                        @endauth
+                    </div>
                 </div>
 
                 <ul class="mt-6 space-y-4">
@@ -534,7 +562,7 @@ new #[Layout('layouts::frontend')] class extends Component
                             <a
                                 href="{{ route('home') }}"
                                 wire:navigate
-                                class="inline-flex items-center justify-center rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 shadow-sm transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                                class="customer-store-secondary inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 shadow-sm transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
                             >
                                 {{ __('main.continue_shopping') }}
                             </a>
@@ -544,26 +572,21 @@ new #[Layout('layouts::frontend')] class extends Component
                     <template x-for="item in $store.cart.items" :key="item.id">
                         <li>
                             <article
-                                class="storefront-card storefront-card--pad-md"
+                                class="customer-cart-item storefront-card storefront-card--pad-md"
                             >
                                 <div class="flex gap-4">
                                     <div
                                         class="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800"
                                     >
-                                        <img
-                                            :src="item.image"
-                                            :alt="item.name"
-                                            class="h-full w-full object-cover"
-                                            loading="lazy"
-                                            onerror="this.onerror=null;this.src='{{ $cartImageFallback }}'"
-                                        />
+                                        <x-storefront.catalog-image source-expression="item.image" />
                                     </div>
                                     <div class="min-w-0 flex-1" dir="auto">
-                                        <a
-                                            :href="item.href || '#'"
-                                            class="line-clamp-2 text-base font-semibold leading-snug text-zinc-900 hover:underline dark:text-zinc-100"
-                                            x-text="item.name"
-                                        ></a>
+                                        <template x-if="item.href && item.href !== '#'">
+                                            <a :href="item.href" class="line-clamp-2 break-words text-base font-semibold leading-snug text-zinc-900 hover:underline dark:text-zinc-100" x-text="item.name"></a>
+                                        </template>
+                                        <template x-if="!item.href || item.href === '#'">
+                                            <p class="line-clamp-2 break-words text-base font-semibold leading-snug text-zinc-900 dark:text-zinc-100" x-text="item.name"></p>
+                                        </template>
                                         @if(\App\Models\WebsiteSetting::getPricesVisible())
                                         <div class="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-4 sm:gap-y-1">
                                             <template x-if="item.amount_mode === 'custom'">
@@ -593,7 +616,7 @@ new #[Layout('layouts::frontend')] class extends Component
                                     </div>
                                     <button
                                         type="button"
-                                        class="-me-1 -mt-1 inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                                        class="-me-1 -mt-1 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                                         x-on:click.stop="$store.cart.remove(item.id)"
                                         aria-label="{{ __('main.remove_item') }}"
                                     >
@@ -703,12 +726,13 @@ new #[Layout('layouts::frontend')] class extends Component
                                                     class="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
                                                 >{{ __('main.cart_quantity') }}</span>
                                                 <div
-                                                    class="inline-flex h-10 max-w-[11rem] items-center gap-1 rounded-lg border border-zinc-200 bg-white px-1 dark:border-zinc-600 dark:bg-zinc-900"
+                                                    class="inline-flex min-h-[2.875rem] max-w-[11rem] items-center gap-1 rounded-lg border border-zinc-200 bg-white px-1 dark:border-zinc-600 dark:bg-zinc-900"
                                                 >
                                                     <button
                                                         type="button"
-                                                        class="inline-flex size-9 items-center justify-center rounded-md text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                                                        class="inline-flex size-11 items-center justify-center rounded-md text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-40 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
                                                         x-on:click.stop="$store.cart.decrement(item.id)"
+                                                        x-bind:disabled="item.quantity <= 1"
                                                         aria-label="{{ __('main.decrease') }}"
                                                     >
                                                         <flux:icon icon="minus" class="size-4" />
@@ -719,7 +743,7 @@ new #[Layout('layouts::frontend')] class extends Component
                                                     ></span>
                                                     <button
                                                         type="button"
-                                                        class="inline-flex size-9 items-center justify-center rounded-md text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                                                        class="inline-flex size-11 items-center justify-center rounded-md text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
                                                         x-on:click.stop="$store.cart.increment(item.id)"
                                                         aria-label="{{ __('main.increase') }}"
                                                     >
@@ -756,9 +780,9 @@ new #[Layout('layouts::frontend')] class extends Component
             </div>
         </section>
 
-        <aside class="w-full lg:w-80 lg:sticky lg:top-24">
+        <aside class="customer-cart-summary w-full lg:w-80 lg:sticky lg:top-24">
             <div class="storefront-card storefront-card--pad-md">
-                <flux:heading size="lg" class="text-zinc-900 dark:text-zinc-100">
+                <flux:heading size="lg" class="customer-store-panel-title text-zinc-900 dark:text-zinc-100">
                     {{ __('main.order_summary') }}
                 </flux:heading>
 
@@ -776,33 +800,6 @@ new #[Layout('layouts::frontend')] class extends Component
                             layout="compact"
                         />
                     </div>
-                @endif
-
-                @if ($checkoutError)
-                    <flux:callout variant="subtle" icon="exclamation-triangle" class="mt-4">
-                        {{ $checkoutError }}
-                    </flux:callout>
-                @endif
-
-                @if ($checkoutSuccess)
-                    <flux:callout variant="subtle" icon="check-circle" class="mt-4">
-                        <div class="space-y-3">
-                            <div>{{ $checkoutSuccess }}</div>
-                            @if ($lastOrderNumber)
-                                <div class="flex flex-wrap gap-2">
-                                    <flux:button
-                                        as="a"
-                                        href="{{ route('orders.show', $lastOrderNumber) }}"
-                                        wire:navigate
-                                        variant="outline"
-                                        size="sm"
-                                    >
-                                        {{ __('messages.view_order') }}
-                                    </flux:button>
-                                </div>
-                            @endif
-                        </div>
-                    </flux:callout>
                 @endif
 
                 <div class="mt-4 space-y-3 text-sm">
@@ -842,7 +839,7 @@ new #[Layout('layouts::frontend')] class extends Component
                 <div class="mt-4 flex items-center justify-between border-t border-zinc-100 pt-4 text-base font-semibold dark:border-zinc-700">
                     <span class="text-zinc-900 dark:text-zinc-100">{{ __('messages.total') }}</span>
                     @if($cartPricesVisible)
-                    <span class="text-(--color-accent)" dir="ltr" x-text="$store.cart.format($store.cart.subtotal - $store.cart.loyaltyDiscount)"></span>
+                    <span class="customer-store-total text-(--color-accent)" dir="ltr" x-text="$store.cart.format($store.cart.subtotal - $store.cart.loyaltyDiscount)"></span>
                     @else
                     <span class="text-zinc-500 dark:text-zinc-400">—</span>
                     @endif
@@ -895,7 +892,7 @@ new #[Layout('layouts::frontend')] class extends Component
                 <div class="mt-4 hidden space-y-3 lg:block">
                     <flux:button
                         variant="primary"
-                        class="w-full justify-center !bg-accent !text-accent-foreground hover:!bg-accent-hover"
+                        class="customer-store-primary w-full justify-center !bg-accent !text-accent-foreground hover:!bg-accent-hover"
                         x-bind:disabled="$store.cart.count === 0 || $store.cart.hasMissingRequirements || $store.cart.hasCustomAmountErrors"
                         x-on:click="$wire.checkout($store.cart.checkoutItems)"
                         wire:loading.attr="disabled"
@@ -941,7 +938,7 @@ new #[Layout('layouts::frontend')] class extends Component
 
     {{-- Mobile thumb-zone checkout bar --}}
     <div
-        class="storefront-sticky-cta fixed inset-x-0 z-40 border-t border-zinc-200 bg-white/95 px-3 py-3 shadow-[0_-8px_24px_rgb(0_0_0/0.08)] backdrop-blur dark:border-zinc-700 dark:bg-zinc-900/95 lg:hidden"
+        class="customer-cart-sticky storefront-sticky-cta fixed inset-x-0 z-40 border-t border-zinc-200 bg-white/95 px-3 py-3 shadow-[0_-8px_24px_rgb(0_0_0/0.08)] backdrop-blur dark:border-zinc-700 dark:bg-zinc-900/95 lg:hidden"
         x-show="$store.cart.count > 0"
         x-cloak
         data-test="cart-sticky-checkout"

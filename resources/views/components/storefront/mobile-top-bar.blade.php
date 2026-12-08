@@ -31,6 +31,7 @@
                 <x-wallet.chrome-control
                     :display="$walletDisplay"
                     data-chrome-surface="mobile-top"
+                    :show-icon="request()->routeIs('home', 'cart')"
                 />
 
                 <a

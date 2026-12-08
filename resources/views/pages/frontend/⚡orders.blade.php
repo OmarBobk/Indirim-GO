@@ -131,8 +131,9 @@ new #[Layout('layouts::frontend')] class extends Component
 };
 ?>
 
-<x-storefront.page width="work" data-test="orders-page" data-section="orders-page">
-    <section class="storefront-section-stack">
+<main class="storefront-page storefront-page--browse customer-store customer-inner-page mx-auto w-full" data-test="orders-page" data-section="orders-page">
+    <x-home.desktop-nav />
+    <section class="customer-inner-content space-y-4">
         <x-orders.header />
 
         <x-orders.summary-strip-placeholder />
@@ -151,4 +152,4 @@ new #[Layout('layouts::frontend')] class extends Component
             :empty-state="$this->presenter->emptyState($this->activeFilter, $this->search)"
         />
     </section>
-</x-storefront.page>
+</main>

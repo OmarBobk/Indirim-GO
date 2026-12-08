@@ -102,33 +102,31 @@ new #[Layout('layouts::frontend')] class extends Component
 };
 ?>
 
-<x-storefront.page width="work">
-    <x-storefront.page-header
-        :title="__('messages.update_your_profile_information')"
-        :description="__('messages.profile')"
-        :show-back="true"
-        :back-fallback="route('profile')"
-    />
-
+<x-storefront.customer-workspace
+    :title="__('messages.update_your_profile_information')"
+    :parent-href="route('profile')"
+    :parent-label="__('main.profile')"
+    data-test="customer-profile-edit"
+>
     <x-storefront.card>
-        <form wire:submit="updateProfileInformation" class="space-y-6">
+        <form wire:submit="updateProfileInformation" class="customer-workspace-form space-y-5">
             <div class="grid gap-4 md:grid-cols-2">
                 <flux:field>
                     <flux:label>{{ __('messages.name') }}</flux:label>
-                    <flux:input wire:model.defer="name" type="text" required autofocus autocomplete="name" class="w-full" class:input="focus:!border-(--color-accent) focus:!border-1 focus:!ring-0 focus:!outline-none focus:!ring-offset-0" />
+                    <flux:input wire:model.defer="name" type="text" required autocomplete="name" class="w-full" />
                     <flux:error name="name" />
                 </flux:field>
                 <flux:field>
                     <flux:label>{{ __('messages.username') }}</flux:label>
                     <flux:input.group>
                         <flux:input.group.prefix>@</flux:input.group.prefix>
-                        <flux:input wire:model.defer="username" type="text" required autocomplete="username" class="w-full" class:input="focus:!border-(--color-accent) focus:!border-1 focus:!ring-0 focus:!outline-none focus:!ring-offset-0" />
+                        <flux:input wire:model.defer="username" type="text" required autocomplete="username" class="w-full" />
                     </flux:input.group>
                     <flux:error name="username" />
                 </flux:field>
                 <flux:field>
                     <flux:label>{{ __('messages.email') }}</flux:label>
-                    <flux:input wire:model.defer="email" type="email" required autocomplete="email" class="w-full" class:input="focus:!border-(--color-accent) focus:!border-1 focus:!ring-0 focus:!outline-none focus:!ring-offset-0" />
+                    <flux:input wire:model.defer="email" type="email" required autocomplete="email" class="w-full" />
                     @if ($this->hasUnverifiedEmail)
                         <flux:text class="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
                             {{ __('messages.your_email_address_is_unverified') }}
@@ -147,23 +145,24 @@ new #[Layout('layouts::frontend')] class extends Component
                 <flux:field>
                     <flux:label>{{ __('messages.phone') }}</flux:label>
                     <flux:input.group>
-                        <flux:select wire:model.defer="country_code" class="max-w-fit focus:!border-(--color-accent) focus:!border-1 focus:!ring-0 focus:!outline-none focus:!ring-offset-0">
+                        <flux:select wire:model.defer="country_code" aria-label="{{ __('messages.select_country_code') }}" class="min-w-20 max-w-28">
                             <flux:select.option value="">{{ __('messages.select_country_code') }}</flux:select.option>
                             <flux:select.option value="+90">+90</flux:select.option>
                             <flux:select.option value="+963">+963</flux:select.option>
                         </flux:select>
-                        <flux:input wire:model.defer="phone" type="text" autocomplete="tel"
+                        <flux:input wire:model.defer="phone" type="tel" dir="ltr" autocomplete="tel-national"
                                     mask="(999) 999-9999"
                                     placeholder="( ___ ) ___-____"
-                                    class="w-full" class:input="focus:!border-(--color-accent) focus:!border-1 focus:!ring-0 focus:!outline-none focus:!ring-offset-0" />
+                                    class="w-full" />
                     </flux:input.group>
+                    <flux:error name="country_code" />
                     <flux:error name="phone" />
                 </flux:field>
             </div>
 
             <flux:field>
                 <flux:label>{{ __('messages.timezone_label') }}</flux:label>
-                <flux:select wire:model.defer="timezone" :placeholder="__('messages.timezone_optional')" class="w-full focus:!border-(--color-accent) focus:!border-1 focus:!ring-0 focus:!outline-none focus:!ring-offset-0">
+                <flux:select wire:model.defer="timezone" :placeholder="__('messages.timezone_optional')" class="w-full">
                     <flux:select.option value="">{{ __('messages.timezone_optional') }}</flux:select.option>
                     @foreach (Timezone::cases() as $tz)
                         <flux:select.option value="{{ $tz->value }}">{{ $tz->displayName() }}</flux:select.option>
@@ -174,7 +173,7 @@ new #[Layout('layouts::frontend')] class extends Component
 
             <flux:field>
                 <flux:label>{{ __('messages.currency') }}</flux:label>
-                <flux:select wire:model.defer="preferred_currency" class="w-full focus:!border-(--color-accent) focus:!border-1 focus:!ring-0 focus:!outline-none focus:!ring-offset-0">
+                <flux:select wire:model.defer="preferred_currency" class="w-full">
                     <flux:select.option value="USD">USD</flux:select.option>
                     <flux:select.option value="TRY">TRY</flux:select.option>
                 </flux:select>
@@ -182,13 +181,13 @@ new #[Layout('layouts::frontend')] class extends Component
             </flux:field>
 
             <div class="flex flex-wrap items-center gap-3">
-                <flux:button variant="primary" type="submit" icon="check">
+                <flux:button variant="primary" type="submit" icon="check" class="min-h-11" wire:loading.attr="disabled" wire:target="updateProfileInformation">
                     {{ __('messages.save') }}
                 </flux:button>
-                <flux:button variant="ghost" href="{{ route('profile') }}" wire:navigate>
+                <flux:button variant="ghost" class="min-h-11" href="{{ route('profile') }}" wire:navigate>
                     {{ __('messages.cancel') }}
                 </flux:button>
             </div>
         </form>
     </x-storefront.card>
-</x-storefront.page>
+</x-storefront.customer-workspace>

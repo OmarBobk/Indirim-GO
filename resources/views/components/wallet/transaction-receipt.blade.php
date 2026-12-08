@@ -12,7 +12,7 @@
 @endphp
 
 <section
-    class="transaction-receipt storefront-card storefront-card--pad-md"
+    class="transaction-receipt storefront-card storefront-card--pad-md hidden print:block"
     data-test="transaction-receipt"
     aria-labelledby="transaction-receipt-heading"
 >
@@ -44,7 +44,7 @@
         </div>
         <div class="flex justify-between gap-4">
             <dt>{{ $receipt['posted_label'] ?? __('messages.transaction_posted_on') }}</dt>
-            <dd><time datetime="{{ $detail['posted_at'] ?? '' }}">{{ $detail['posted_at_display'] ?? '—' }}</time></dd>
+            <dd><x-wallet.transaction-time :value="$detail['posted_at'] ?? null" /></dd>
         </div>
         @if (! empty($detail['has_balance_snapshots']))
             <div class="flex justify-between gap-4">

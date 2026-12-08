@@ -13,38 +13,52 @@
 
 {{--
     Authenticated home composition.
-    Zone order is fixed; leaf components are passive and receive presenter DTOs.
+    Compact catalog first on desktop; retain the existing shopping tools.
 --}}
 <main
     id="customer-home-main"
-    class="storefront-page storefront-page--browse mx-auto flex w-full flex-col gap-5 sm:gap-6"
+    class="storefront-page storefront-page--browse customer-store mx-auto flex w-full flex-col gap-5 sm:gap-6"
     data-section="customer-home"
     data-test="customer-home-workspace"
     data-storefront-page="browse"
 >
-    <h1 class="sr-only">{{ __('main.homepage') }}</h1>
+    <x-home.desktop-nav />
 
-    <div
-        class="flex flex-col gap-1.5 sm:gap-2.5"
-        data-section="customer-home-shopping-lead"
-        data-test="customer-home-shopping-lead"
-    >
-        <x-home.command />
+    <div class="customer-store-content flex min-w-0 flex-col gap-5">
+        <h1 class="customer-store-title hidden text-3xl font-bold lg:block">{{ __('main.storefront_store') }}</h1>
 
-        <x-home.operational-placeholder />
+        <div
+            class="customer-store-shopping-lead flex flex-col gap-1.5 sm:gap-2.5"
+            data-section="customer-home-shopping-lead"
+            data-test="customer-home-shopping-lead"
+        >
+            <div class="customer-mobile-shop-intro lg:hidden">
+                <div class="customer-mobile-shop-heading">
+                    <div>
+                        <h1 class="customer-store-title font-bold">{{ __('main.storefront_store') }}</h1>
+                        <p>{{ __('main.storefront_mobile_intro') }}</p>
+                    </div>
+                    <span class="customer-mobile-shop-mark" aria-hidden="true">
+                        <flux:icon icon="shopping-bag" class="size-5" />
+                    </span>
+                </div>
+                <x-home.command />
+            </div>
 
-        <x-home.personal :frequently-ordered="$view['personal']['items']" />
-    </div>
+            <x-home.operational-placeholder />
 
-    <div
-        class="flex flex-col gap-5 sm:gap-6"
-        data-section="customer-home-discover"
-        data-test="customer-home-discover"
-    >
+        </div>
+
         <x-home.browse :categories="$view['browse']['categories']" />
 
-        <x-home.catalog :packages="$view['catalog']['packages']" />
-    </div>
+        <div @class(['customer-store-personal', 'hidden lg:block' => $view['personal']['items'] === []])>
+            <x-home.personal :frequently-ordered="$view['personal']['items']" />
+        </div>
 
-    <x-home.merch-placeholder />
+        <div data-section="customer-home-discover" data-test="customer-home-discover">
+            <x-home.catalog :packages="$view['catalog']['packages']" />
+        </div>
+
+        <x-home.merch-placeholder />
+    </div>
 </main>

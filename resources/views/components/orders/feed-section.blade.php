@@ -22,7 +22,15 @@
         </header>
     @endif
 
-    <div class="space-y-4 sm:space-y-5" data-test="orders-{{ $section }}-list">
+    <div class="customer-order-feed space-y-3 lg:space-y-0" data-test="orders-{{ $section }}-list">
+        <div class="customer-order-columns customer-page-muted hidden px-4 py-3 text-xs font-semibold lg:grid" aria-hidden="true">
+            <span>{{ __('messages.order_number') }}</span>
+            <span>{{ __('messages.product') }}</span>
+            <span>{{ __('messages.date') }}</span>
+            <span>{{ __('messages.total') }}</span>
+            <span>{{ __('messages.status') }}</span>
+            <span></span>
+        </div>
         @foreach ($orders as $order)
             @php
                 $card = $presenter->present($order);

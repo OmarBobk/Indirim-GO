@@ -310,7 +310,7 @@ final class StorefrontShell
     {
         return match ($key) {
             'orders' => request()->routeIs('orders.*'),
-            'wallet' => request()->routeIs('wallet', 'wallet.topup'),
+            'wallet' => request()->routeIs('wallet', 'wallet.*'),
             'profile' => request()->routeIs('profile', 'profile.*'),
             'dashboard' => request()->routeIs('dashboard'),
             'loyalty' => request()->routeIs('loyalty'),

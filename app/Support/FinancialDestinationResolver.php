@@ -58,6 +58,25 @@ final class FinancialDestinationResolver
         };
     }
 
+    /** Resolve optional history cross-links without enabling retired customer workspaces. */
+    public static function historySourceHref(?FinancialDestinationDTO $destination): ?string
+    {
+        if ($destination === null) {
+            return null;
+        }
+
+        $requiredRoute = match ($destination->type) {
+            FinancialDestinationType::WalletRefunds => 'wallet.refunds.index',
+            FinancialDestinationType::WalletRefundDetail => 'wallet.refunds.show',
+            FinancialDestinationType::WalletEarnings => 'wallet.earnings.index',
+            default => null,
+        };
+
+        return $requiredRoute === null || Route::has($requiredRoute)
+            ? self::href($destination)
+            : null;
+    }
+
     /**
      * @param  array<string, scalar|null>  $params
      */

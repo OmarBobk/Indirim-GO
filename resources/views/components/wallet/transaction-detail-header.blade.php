@@ -1,33 +1,29 @@
-@props([
-    'detail' => [],
-])
+@props(['detail' => []])
 
 @php
-    $detail = is_array($detail) ? $detail : [];
-    $isCredit = (bool) ($detail['amount']['is_credit'] ?? false);
+    $amount = $detail['amount'] ?? [];
+    $isCredit = (bool) ($amount['is_credit'] ?? false);
 @endphp
 
 <section
-    class="storefront-card storefront-card--pad-md transaction-detail-header"
+    class="transaction-detail-header"
     data-test="transaction-detail-header"
     aria-labelledby="transaction-detail-heading"
 >
-    <p class="storefront-type-eyebrow">{{ $detail['receipt']['brand'] ?? config('app.name') }}</p>
-    <h1 id="transaction-detail-heading" class="storefront-type-title mt-1">
+    <h1 id="transaction-detail-heading" class="text-lg font-bold text-zinc-900 dark:text-zinc-100">
         {{ $detail['heading'] ?? __('messages.transaction_detail_title') }}
     </h1>
-    <p class="mt-2 font-mono text-sm text-zinc-600 dark:text-zinc-300" dir="ltr">
-        <span class="sr-only">{{ __('messages.transaction_reference') }}:</span>
-        {{ $detail['public_reference'] ?? '' }}
-    </p>
-    <p class="mt-3 text-sm text-zinc-700 dark:text-zinc-200">
-        <span class="font-medium">{{ $detail['type_label'] ?? '' }}</span>
-        <span aria-hidden="true"> · </span>
-        <span>{{ $detail['direction_label'] ?? '' }}</span>
-        @if ($isCredit)
-            <flux:icon name="arrow-down-circle" variant="mini" class="ms-1 inline size-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-        @else
-            <flux:icon name="arrow-up-circle" variant="mini" class="ms-1 inline size-4 text-red-700 dark:text-red-400" aria-hidden="true" />
+    <div class="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-2">
+        <p class="text-3xl font-bold tracking-tight tabular-nums sm:text-4xl {{ $isCredit ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400' }}" data-test="transaction-hero-amount">
+            <bdi dir="ltr">{{ $amount['formatted'] ?? '—' }}</bdi>
+            <span class="sr-only">{{ $detail['direction_label'] ?? '' }}</span>
+        </p>
+        <p class="text-sm font-semibold text-zinc-800 dark:text-zinc-200">{{ $detail['type_label'] ?? '' }}</p>
+    </div>
+    <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+        @if (! empty($detail['status_label']))
+            <span class="rounded-md bg-zinc-100 px-2 py-0.5 font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">{{ $detail['status_label'] }}</span>
         @endif
-    </p>
+        <x-wallet.transaction-time :value="$detail['posted_at'] ?? null" class="text-zinc-600 dark:text-zinc-300" data-test="transaction-posted-time" />
+    </div>
 </section>

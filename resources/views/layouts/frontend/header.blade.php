@@ -2,6 +2,8 @@
 @php
     $isRtl = app()->isLocale('ar');
     $direction = $isRtl ? 'rtl' : 'ltr';
+    $desktopCustomerStore = auth()->check() && request()->routeIs('home', 'categories.show');
+    $desktopCustomerTheme = auth()->check() && request()->routeIs('home', 'cart', 'categories.show', 'orders.index', 'orders.show', 'wallet', 'wallet.*', 'account', 'profile', 'profile.*', 'contact', 'activity.*', 'notifications.*');
     $walletDisplay = null;
 
     if (auth()->check()) {
@@ -26,8 +28,12 @@
             }
         "
         data-storefront-shell="root"
+        @if ($desktopCustomerTheme)
+            data-customer-store-shell
+            x-bind:data-store-theme-dark="$flux.appearance === 'dark' ? '' : null"
+        @endif
     >
-        <script>window.__addToCartMessageTemplate = @json(__('main.add_to_cart_for'));</script>
+        <script>window.__addToCartMessageTemplate = @json(__('main.cart_item_added'));</script>
 
         @auth
             <livewire:customer-notification-coordinator />
@@ -60,27 +66,35 @@
             @endguest
 
             <div
-                class="border-b border-zinc-200 bg-white px-3 py-3 transition-all duration-300 dark:border-zinc-700 dark:!bg-zinc-900"
+                class="customer-store-header border-b border-zinc-200 bg-white px-3 py-3 transition-all duration-300 dark:border-zinc-700 dark:!bg-zinc-900"
                 x-bind:class="isScrolled ? 'shadow-lg' : ''"
             >
                 <div class="mx-auto w-full h-full [:where(&)]:max-w-7xl  items-center">
 
 
-                <div class="flex flex-nowrap items-center justify-between gap-3 sm:gap-4 w-full mb-3 sm:mb-0">
+                <div class="flex flex-nowrap items-center justify-between gap-3 sm:gap-4 w-full mb-3 sm:mb-0 {{ $desktopCustomerTheme ? 'customer-store-header-row' : '' }}">
                     <!-- Logo -->
-                    <x-app-brand-logo wire:navigate class="order-1 shrink-0" />
+                    <x-app-brand-logo wire:navigate class="customer-store-brand order-1 shrink-0" />
 
-                    {{-- Authenticated home: Command Zone owns search (single owner). --}}
-                    @unless (auth()->check() && request()->routeIs('home'))
+                    @if ($desktopCustomerTheme)
+                        <div class="order-2 mx-auto w-full max-w-[32.5rem] min-w-0 flex-1" data-test="desktop-customer-store-search">
+                            <x-storefront.package-search input-id="desktop-customer-store-search-input" :placeholder="__('main.home_search_placeholder')" />
+                        </div>
+                    @else
                         <!-- Search Bar (Alpine + JSON API; packages only, inline results) -->
                         <div class="min-w-0 flex-1 max-w-3xl mx-auto order-3 sm:order-2" data-test="desktop-header-package-search">
                             <x-storefront.package-search />
                         </div>
-                    @endunless
+                    @endif
 
                     <!-- Action Icons -->
                     <div class="storefront-shell-utilities order-2 sm:order-3" data-test="desktop-shell-utilities">
-                        <x-admin.usd-try-rate-panel variant="storefront" />
+                        @unless ($desktopCustomerTheme)
+                            <x-admin.usd-try-rate-panel variant="storefront" />
+                        @endunless
+                        @if ($desktopCustomerTheme)
+                            <div class="customer-store-header-actions">
+                        @endif
 
                         <livewire:cart.dropdown />
 
@@ -175,26 +189,43 @@
                         </flux:dropdown>
                         </div>
 
+                        @if ($desktopCustomerTheme)
+                            </div>
+                        @endif
+
                         @auth
                             <span class="storefront-shell-utilities__divider" aria-hidden="true"></span>
                             <x-wallet.chrome-control
                                 :display="$walletDisplay"
                                 data-chrome-surface="desktop-header"
+                                :show-label="$desktopCustomerTheme"
                             />
                         @endauth
 
                         <span class="storefront-shell-utilities__divider" aria-hidden="true"></span>
                         <flux:button
                             x-data
-                            x-on:click="$flux.dark = ! $flux.dark"
-                            icon="moon"
+                            x-on:click="
+                                if ($el.closest('[data-customer-store-shell]')) {
+                                    $flux.appearance = $flux.appearance === 'dark' ? 'light' : 'dark';
+                                } else {
+                                    $flux.dark = ! $flux.dark;
+                                }
+                            "
                             variant="subtle"
                             class="storefront-shell-icon-btn shrink-0"
                             aria-label="{{ __('main.toggle_theme') }}"
                             data-test="desktop-theme-toggle"
-                        />
+                        >
+                            <span x-show="! $flux.dark" aria-hidden="true"><flux:icon icon="moon" class="size-5" /></span>
+                            <span x-cloak x-show="$flux.dark" aria-hidden="true"><flux:icon icon="sun" class="size-5" /></span>
+                        </flux:button>
+                        @if ($desktopCustomerTheme)
+                            <x-admin.usd-try-rate-panel variant="customer-store" />
+                        @endif
                     </div>
                 </div>
+                @unless ($desktopCustomerTheme)
                 <flux:separator class="my-3 sm:block hidden" />
 
                 @php
@@ -380,6 +411,7 @@
 
                     </script>
                 </nav>
+                @endunless
 
                 </div>
             </div>
@@ -396,7 +428,7 @@
 
         <x-toaster-hub />
 
-        <livewire:main.buy-now-modal />
+        <livewire:main.buy-now-modal :desktop-store="$desktopCustomerStore" />
 
         @RegisterServiceWorkerScript
         @fluxScripts
