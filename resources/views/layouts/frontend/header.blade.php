@@ -428,7 +428,7 @@
 
         <x-toaster-hub />
 
-        <livewire:main.buy-now-modal :desktop-store="$desktopCustomerStore" />
+        <livewire:main.buy-now-modal :desktop-store="auth()->check()" />
 
         @RegisterServiceWorkerScript
         @fluxScripts

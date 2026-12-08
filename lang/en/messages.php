@@ -20,7 +20,13 @@ return [
     'auth_send_reset_link' => 'Send reset link',
     'auth_back_to_log_in' => 'Back to log in',
     'auth_reset_password_title' => 'Create a new password',
-    'auth_reset_password_description' => 'Choose a strong password you have not used elsewhere. You will be signed in on the next screen.',
+    'auth_reset_password_description' => 'Choose a strong password you have not used elsewhere. You can sign in after saving it.',
+    'auth_request_new_reset_link' => 'Request a new reset link',
+    'auth_verify_email_title' => 'Confirm your email',
+    'auth_verify_email_description' => 'Open the link in your email to confirm your address. If you don’t see it, check your spam folder or request a new link.',
+    'auth_verify_email_sent' => 'Verification link sent. Check your inbox.',
+    'auth_resend_verification_link' => 'Send a new verification link',
+    'auth_sign_out' => 'Sign out',
     'auth_save_new_password' => 'Save password',
 
     // Registration

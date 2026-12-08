@@ -57,7 +57,7 @@
             <flux:button
                 type="submit"
                 variant="primary"
-                class="w-full font-semibold shadow-sm shadow-zinc-900/10 dark:shadow-black/30"
+                class="min-h-11 w-full font-bold"
                 data-test="reset-password-button"
                 x-bind:disabled="submitting"
                 x-bind:aria-busy="submitting"
@@ -65,5 +65,13 @@
                 {{ __('messages.auth_save_new_password') }}
             </flux:button>
         </form>
+
+        @if ($errors->has('email'))
+            <div>
+                <a href="{{ route('password.request') }}" wire:navigate class="inline-flex min-h-11 items-center rounded-sm text-sm font-bold text-amber-900 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-yellow-600 dark:text-[#ffda32]">
+                    {{ __('messages.auth_request_new_reset_link') }}
+                </a>
+            </div>
+        @endif
     </div>
 </x-layouts::auth>

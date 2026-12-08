@@ -40,9 +40,9 @@
         </form>
 
         <div class="flex flex-wrap items-center justify-center gap-1 border-t border-zinc-200/80 pt-6 text-center text-sm text-zinc-600 dark:border-zinc-700/80 dark:text-zinc-400">
-            <flux:link :href="route('login')" wire:navigate class="font-semibold text-accent hover:underline">
+            <a href="{{ route('login') }}" wire:navigate class="rounded-sm font-bold text-amber-900 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-yellow-600 dark:text-[#ffda32]">
                 {{ __('messages.auth_back_to_log_in') }}
-            </flux:link>
+            </a>
         </div>
     </div>
 </x-layouts::auth>

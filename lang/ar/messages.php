@@ -22,6 +22,12 @@ return [
     'auth_back_to_log_in' => 'العودة لتسجيل الدخول',
     'auth_reset_password_title' => 'إنشاء كلمة مرور جديدة',
     'auth_reset_password_description' => 'اختر كلمة مرور قوية لم تستخدمها في مواقع أخرى. ستتمكن من تسجيل الدخول بعد الحفظ.',
+    'auth_request_new_reset_link' => 'اطلب رابطاً جديداً',
+    'auth_verify_email_title' => 'أكّد بريدك الإلكتروني',
+    'auth_verify_email_description' => 'افتح الرابط في بريدك لتأكيد عنوانك. إذا لم تجد الرسالة، تحقّق من البريد غير المرغوب فيه أو اطلب رابطاً جديداً.',
+    'auth_verify_email_sent' => 'أرسلنا رابط التأكيد. تحقّق من صندوق الوارد.',
+    'auth_resend_verification_link' => 'إرسال رابط تأكيد جديد',
+    'auth_sign_out' => 'تسجيل الخروج',
     'auth_save_new_password' => 'حفظ كلمة المرور',
 
     // Registration

@@ -57,3 +57,22 @@ test('password can be reset with valid token', function () {
         return true;
     });
 });
+
+test('invalid reset link gives the user a direct way to request a new one', function () {
+    $user = User::factory()->create();
+    $url = route('password.reset', ['token' => 'invalid-token', 'email' => $user->email]);
+
+    $this->get($url)->assertOk()->assertDontSee(__('messages.auth_request_new_reset_link'));
+
+    $this->from($url)->post(route('password.update'), [
+        'token' => 'invalid-token',
+        'email' => $user->email,
+        'password' => 'new-strong-password',
+        'password_confirmation' => 'new-strong-password',
+    ])->assertRedirect($url)->assertSessionHasErrors('email');
+
+    $this->get($url)
+        ->assertOk()
+        ->assertSee(__('messages.auth_request_new_reset_link'))
+        ->assertSee(route('password.request'), false);
+});
