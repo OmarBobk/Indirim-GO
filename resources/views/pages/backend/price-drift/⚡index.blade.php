@@ -6,14 +6,16 @@ use App\Actions\SupplierPrices\StartSupplierPriceScan;
 use App\Models\Package;
 use App\Models\Product;
 use App\Services\SupplierPriceScanService;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Component;
+use Livewire\WithPagination;
 use Masmerise\Toaster\Toastable;
 
 new class extends Component
 {
-    use Toastable;
+    use Toastable, WithPagination;
 
     public string $packageId = '';
 
@@ -29,11 +31,27 @@ new class extends Component
 
     public function updatedPackageId(): void
     {
-        $this->selected = [];
+        $this->resetPage();
     }
 
     public function updatedFilter(): void
     {
+        $this->resetPage();
+    }
+
+    public function updatedPaginators(): void
+    {
+        $this->selected = [];
+    }
+
+    public function refreshWhileScanning(): void
+    {
+        if (app(SupplierPriceScanService::class)->hasRunningScan()) {
+            $this->skipRender();
+
+            return;
+        }
+
         $this->selected = [];
     }
 
@@ -47,11 +65,11 @@ new class extends Component
         return (bool) ($this->stats['scan_running'] ?? false);
     }
 
-    public function getProductsProperty(): Collection
+    public function getProductsProperty(): Paginator
     {
         return app(SupplierPriceScanService::class)
             ->monitorProductsQuery($this->selectedPackageId(), $this->filter)
-            ->get();
+            ->simplePaginate(25);
     }
 
     public function getWasimPackagesProperty(): Collection
@@ -126,7 +144,7 @@ new class extends Component
 
     public function toggleSelectAll(): void
     {
-        $applicableIds = $this->products
+        $applicableIds = $this->products->getCollection()
             ->filter(fn (Product $product): bool => $this->canApplyProduct($product))
             ->pluck('id')
             ->map(static fn (int $id): string => (string) $id)
@@ -225,7 +243,7 @@ new class extends Component
 <div
     class="admin-price-drift flex h-full min-w-0 w-full flex-1 flex-col gap-8"
     data-test="price-drift-page"
-    @if ($this->scanRunning) wire:poll.5s.visible @endif
+    @if ($this->scanRunning) wire:poll.5s.visible="refreshWhileScanning" @endif
 >
     <header class="cf-reveal relative grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
         <div class="max-w-2xl space-y-3">
@@ -329,7 +347,7 @@ new class extends Component
                         <tr class="border-b border-[var(--cf-border)] text-start text-xs uppercase tracking-wide text-[var(--cf-muted-foreground)]">
                             <th class="px-3 py-2">
                                 <flux:button size="xs" variant="ghost" type="button" wire:click="toggleSelectAll">
-                                    {{ __('messages.all') }}
+                                    {{ __('price-drift.select_this_page') }}
                                 </flux:button>
                             </th>
                             <th class="px-3 py-2">{{ __('messages.product') }}</th>
@@ -397,5 +415,9 @@ new class extends Component
                 </table>
             </div>
         @endif
+
+        <div class="mt-4">
+            {{ $this->products->links() }}
+        </div>
     </section>
 </div>
