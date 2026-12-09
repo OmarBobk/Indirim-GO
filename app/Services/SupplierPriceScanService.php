@@ -194,25 +194,37 @@ class SupplierPriceScanService
     {
         $query = $this->scannableProductsQuery($packageId);
 
+        $drift = $this->monitorDriftExpression();
+        $tolerance = $this->driftTolerance();
+
         return match ($filter) {
             'errors' => $query->whereNotNull('supplier_scan_error'),
             'never_scanned' => $query->whereNull('supplier_scanned_at'),
             'flagged' => $query->whereNotNull('supplier_price_flag_reason'),
             'all' => $query,
-            'unchanged' => $this->queryProductsByIds(
-                $this->scannableProducts($packageId)
-                    ->reject(fn (Product $product): bool => $this->hasPriceDrift($product))
-                    ->reject(fn (Product $product): bool => $product->supplier_scanned_price === null || $product->supplier_scan_error !== null)
-                    ->pluck('id')
-                    ->all(),
-            ),
-            default => $this->queryProductsByIds(
-                $this->scannableProducts($packageId)
-                    ->filter(fn (Product $product): bool => $this->hasPriceDrift($product) || $this->hasReactiveFlag($product))
-                    ->pluck('id')
-                    ->all(),
-            ),
+            'unchanged' => $query
+                ->whereNotNull('supplier_scanned_price')
+                ->whereNull('supplier_scan_error')
+                ->whereRaw("({$drift}) = 0", [$tolerance]),
+            default => $query->where(fn (Builder $products): Builder => $products
+                ->whereRaw("({$drift}) = 1", [$tolerance])
+                ->orWhereRaw("LENGTH(supplier_price_flag_reason) > 0")),
         };
+    }
+
+    private function monitorDriftExpression(): string
+    {
+        // Both amounts and the threshold use the same floating-point comparison as hasPriceDrift().
+        return <<<'SQL'
+            CASE
+                WHEN supplier_scanned_price IS NOT NULL
+                    AND entry_price IS NOT NULL
+                    AND LENGTH(CAST(entry_price AS CHAR)) > 0
+                    AND ABS(supplier_scanned_price * 1e0 - entry_price * 1e0) > (? * 1e0)
+                THEN 1
+                ELSE 0
+            END
+            SQL;
     }
 
     public function hasReactiveFlag(Product $product): bool
@@ -335,29 +347,30 @@ class SupplierPriceScanService
      */
     public function monitorStats(?int $packageId = null): array
     {
-        $products = $this->scannableProducts($packageId);
-        $scannableTotal = $products->count();
-
-        $neverScanned = $products->whereNull('supplier_scanned_at')->count();
-        $errors = $products->whereNotNull('supplier_scan_error')->count();
-        $drifted = $products->filter(
-            fn (Product $product): bool => $this->hasPriceDrift($product) || $this->hasReactiveFlag($product),
-        )->count();
-        $flagged = $products->filter(fn (Product $product): bool => $this->hasReactiveFlag($product))->count();
-        $unchanged = $products
-            ->reject(fn (Product $product): bool => $this->hasPriceDrift($product))
-            ->reject(fn (Product $product): bool => $product->supplier_scanned_price === null || $product->supplier_scan_error !== null)
-            ->count();
+        $drift = $this->monitorDriftExpression();
+        $tolerance = $this->driftTolerance();
+        $counts = $this->scannableProductsQuery($packageId)
+            ->reorder()
+            ->toBase()
+            ->selectRaw(<<<SQL
+                COUNT(*) AS scannable_total,
+                SUM(CASE WHEN supplier_scanned_at IS NULL THEN 1 ELSE 0 END) AS never_scanned,
+                SUM(CASE WHEN supplier_scan_error IS NOT NULL THEN 1 ELSE 0 END) AS errors,
+                SUM(CASE WHEN ({$drift}) = 1 OR LENGTH(supplier_price_flag_reason) > 0 THEN 1 ELSE 0 END) AS drifted,
+                SUM(CASE WHEN LENGTH(supplier_price_flag_reason) > 0 THEN 1 ELSE 0 END) AS flagged,
+                SUM(CASE WHEN ({$drift}) = 0 AND supplier_scanned_price IS NOT NULL AND supplier_scan_error IS NULL THEN 1 ELSE 0 END) AS unchanged
+                SQL, [$tolerance, $tolerance])
+            ->first();
 
         $lastScan = $this->latestCompletedScan();
 
         return [
-            'drifted' => $drifted,
-            'flagged' => $flagged,
-            'unchanged' => $unchanged,
-            'errors' => $errors,
-            'never_scanned' => $neverScanned,
-            'scannable_total' => $scannableTotal,
+            'drifted' => (int) ($counts->drifted ?? 0),
+            'flagged' => (int) ($counts->flagged ?? 0),
+            'unchanged' => (int) ($counts->unchanged ?? 0),
+            'errors' => (int) ($counts->errors ?? 0),
+            'never_scanned' => (int) ($counts->never_scanned ?? 0),
+            'scannable_total' => (int) ($counts->scannable_total ?? 0),
             'last_scan_at' => $lastScan?->finished_at,
             'scan_running' => $this->hasRunningScan(),
         ];
@@ -424,23 +437,5 @@ class SupplierPriceScanService
         $frac = rtrim($frac, '0');
 
         return $frac === '' ? $int : "{$int}.{$frac}";
-    }
-
-    /**
-     * @param  list<int>  $ids
-     * @return Builder<Product>
-     */
-    private function queryProductsByIds(array $ids): Builder
-    {
-        if ($ids === []) {
-            return Product::query()->whereRaw('0 = 1');
-        }
-
-        return Product::query()
-            ->whereIn('id', $ids)
-            ->with('package:id,name,fulfillment_provider')
-            ->orderBy('package_id')
-            ->orderBy('order')
-            ->orderBy('id');
     }
 }
