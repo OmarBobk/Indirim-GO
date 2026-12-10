@@ -206,6 +206,7 @@ final class AutomationOperationsPresenter
             customerId: $customer?->id,
             customerName: $customer?->name ?: $customer?->username,
             failureReasonKey: self::failureReasonKey($run),
+            finishedAtIso: $run?->finished_at?->toIso8601String(),
         );
     }
 }

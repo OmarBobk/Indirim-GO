@@ -7,26 +7,25 @@
 ])
 
 @php
-    $isLatest = $this->isGlobalLatestRun($run, $globalLatestUuid);
+    $reasonKey = \App\Support\Automation\AutomationOperationsPresenter::failureReasonKey($run);
 @endphp
 
 <tr
     wire:key="automation-run-{{ $run->id }}"
-    wire:click="selectRun('{{ $run->uuid }}')"
     @if ($expandGroupId !== null)
         x-show="isGroupExpanded({{ $expandGroupId }})"
         x-cloak
     @endif
     @class([
-        'cursor-pointer transition hover:bg-zinc-50 dark:hover:bg-zinc-800/60',
+        'auto-history-row transition hover:bg-zinc-50 dark:hover:bg-zinc-800/60',
         'border-s-2 border-s-blue-500 bg-blue-50/30 dark:bg-blue-950/20' => $selectedRunUuid === $run->uuid,
         'bg-zinc-50/50 text-zinc-600 dark:bg-zinc-800/30 dark:text-zinc-400' => $isChild,
     ])
 >
-    <td class="px-4 py-3 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">
+    <td class="auto-history-id px-4 py-3 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400"><bdi>
         {{ $run->id }}
-    </td>
-    <td class="px-4 py-3 @if ($isChild) ps-8 @endif">
+        </bdi></td>
+    <td class="auto-history-status px-4 py-3 @if ($isChild) ps-8 @endif">
         <div class="flex flex-wrap items-center gap-2">
             <span @class(['inline-flex items-center justify-center gap-1 rounded-full border px-2 py-0.5 text-center text-xs font-semibold', $this->statusBadgeClass($run->status)])>
                 {{ __('messages.automation_status_'.$run->status->value) }}
@@ -38,7 +37,7 @@
             @endif
         </div>
     </td>
-    <td class="px-4 py-3" wire:click.stop>
+    <td class="auto-history-order px-4 py-3">
         @if ($run->fulfillment?->order)
             <a
                 href="{{ route('admin.orders.show', $run->fulfillment->order) }}"
@@ -46,40 +45,36 @@
                 rel="noopener noreferrer"
                 class="font-medium text-cyan-700 hover:underline dark:text-cyan-300"
             >
-                {{ $run->fulfillment->order->order_number }}
+                <bdi class="auto-ref">{{ $run->fulfillment->order->order_number }}</bdi>
             </a>
         @else
             <span class="text-zinc-400">—</span>
         @endif
     </td>
-    <td class="px-4 py-3 text-zinc-700 dark:text-zinc-300">
+    <td class="auto-history-customer px-4 py-3 text-zinc-700 dark:text-zinc-300"><bdi>
         {{ $run->fulfillment?->order?->user?->username ?? '—' }}
-    </td>
-    <td class="px-4 py-3 text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
+    </bdi></td>
+    <td class="auto-history-date px-4 py-3 text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
         {{ $this->orderDateLabel($run) }}
     </td>
-    <td class="px-4 py-3 font-mono text-xs text-zinc-600 dark:text-zinc-400">
+    <td class="auto-history-duration px-4 py-3 font-mono text-xs text-zinc-600 dark:text-zinc-400">
         {{ $this->runDurationLabel($run) }}
     </td>
-    <td class="px-4 py-3 align-top" wire:click.stop>
-        @php($logSummary = $this->runLogSummary($run))
+    <td class="auto-history-reason px-4 py-3 align-top">
+        @if ($reasonKey)
+            <p class="text-sm font-medium text-zinc-800 dark:text-zinc-200">{{ __($reasonKey) }}</p>
+        @endif
         @php($logLines = $this->formattedLogExcerpt($run))
         @php($hasExpandable = $this->runHasExpandableDetails($run))
 
-        @if ($logSummary === null && ! $hasExpandable)
+        @if ($reasonKey === null && ! $hasExpandable)
             <span class="text-xs text-zinc-400 dark:text-zinc-500">{{ __('messages.automation_no_run_details') }}</span>
         @else
             <div x-data="{ detailsOpen: false }" class="max-w-xs space-y-1.5 sm:max-w-md lg:max-w-lg">
-                @if ($logSummary !== null)
-                    <p class="font-mono text-[11px] leading-snug text-zinc-700 dark:text-zinc-300" title="{{ $logSummary }}">
-                        {{ $logSummary }}
-                    </p>
-                @endif
-
                 @if ($hasExpandable)
                     <button
                         type="button"
-                        class="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-700 hover:text-cyan-900 dark:text-cyan-300 dark:hover:text-cyan-200"
+                        class="auto-touch inline-flex items-center gap-1 text-xs font-semibold text-cyan-700 hover:text-cyan-900 dark:text-cyan-300 dark:hover:text-cyan-200"
                         x-on:click.stop="detailsOpen = ! detailsOpen"
                         x-bind:aria-expanded="detailsOpen"
                     >
@@ -160,28 +155,9 @@
             </div>
         @endif
     </td>
-    <td class="px-4 py-3 text-end" wire:click.stop>
-        @if ($run->status === \App\Enums\FulfillmentAutomationRunStatus::NeedsReview && $isLatest)
-            <flux:button
-                size="sm"
-                variant="primary"
-                class="!bg-amber-500 hover:!bg-amber-600"
-                wire:click="selectRun('{{ $run->uuid }}', true)"
-            >
-                {{ __('messages.review') }}
-            </flux:button>
-        @elseif ($run->status === \App\Enums\FulfillmentAutomationRunStatus::Failed && $isLatest)
-            <flux:button size="sm" variant="ghost" wire:click="retryRun('{{ $run->uuid }}')">
-                {{ __('messages.retry_automation') }}
-            </flux:button>
-        @elseif ($run->isActive() && $isLatest)
-            <flux:button size="sm" variant="danger" wire:click="cancelRun('{{ $run->uuid }}')">
-                {{ __('messages.cancel') }}
-            </flux:button>
-        @else
-            <flux:button size="sm" variant="ghost" wire:click="selectRun('{{ $run->uuid }}')">
-                {{ __('messages.view') }}
-            </flux:button>
-        @endif
+    <td class="auto-history-action px-4 py-3 text-end">
+        <button type="button" class="auto-touch auto-run-button" wire:click="selectRun('{{ $run->uuid }}')">
+            {{ __('automation_workspace.attempt_details') }}
+        </button>
     </td>
 </tr>
