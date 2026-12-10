@@ -75,7 +75,7 @@
                             <th scope="col" class="px-2 py-2 font-medium">{{ __('messages.package') }}</th>
                             <th scope="col" class="px-2 py-2 font-medium">{{ __('messages.automation_supplier') }}</th>
                             <th scope="col" class="px-2 py-2 font-medium">{{ __('messages.automation_phase') }}</th>
-                            <th scope="col" class="px-2 py-2 font-medium">{{ __('messages.automation_current_step') }}</th>
+                            <th scope="col" class="px-2 py-2 font-medium">{{ __('operations_diag.last_step') }}</th>
                             <th scope="col" class="px-2 py-2 font-medium">{{ __('messages.automation_liveness') }}</th>
                             <th scope="col" class="px-2 py-2 font-medium">{{ __('messages.automation_last_heartbeat') }}</th>
                             <th scope="col" class="px-2 py-2 font-medium">{{ __('messages.actions') }}</th>
@@ -84,8 +84,19 @@
                     <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
                         @foreach ($section['items'] as $item)
                             <tr wire:key="ops-item-{{ $section['key'] }}-{{ $item->runUuid ?? $item->fulfillmentId }}-{{ $item->kind }}" class="align-top">
-                                <td class="px-2 py-2 font-mono text-xs tabular-nums">{{ $item->orderNumber ?? '—' }}</td>
-                                <td class="px-2 py-2 font-mono text-xs">{{ $item->fulfillmentReference }}</td>
+                                <td class="px-2 py-2">
+                                    <div class="font-mono text-xs tabular-nums">{{ $item->orderNumber ?? '—' }}</div>
+                                    @if ($item->customerId)
+                                        <div class="mt-1 text-xs">{{ $item->customerName }} · #{{ $item->customerId }}</div>
+                                    @endif
+                                </td>
+                                <td class="px-2 py-2 font-mono text-xs">
+                                    @if ($item->fulfillmentId > 0 && auth()->user()?->can('viewAny', \App\Models\Fulfillment::class))
+                                        <a class="underline underline-offset-2" href="{{ route('fulfillments', ['fulfillment' => $item->fulfillmentId]) }}" wire:navigate>{{ $item->fulfillmentReference }}</a>
+                                    @else
+                                        {{ $item->fulfillmentId > 0 ? $item->fulfillmentReference : '—' }}
+                                    @endif
+                                </td>
                                 <td class="px-2 py-2">
                                     <div class="font-medium text-zinc-900 dark:text-zinc-100">{{ $item->packageName ?? '—' }}</div>
                                     @if ($item->productName)
@@ -96,12 +107,16 @@
                                 <td class="px-2 py-2">
                                     <div>{{ $item->phase }}</div>
                                     <div class="text-xs text-zinc-500">{{ $this->presentationLabel($item->presentation) }}</div>
+                                    @if ($item->failureReasonKey)
+                                        <div class="mt-1 text-xs font-medium text-red-700 dark:text-red-300">{{ __($item->failureReasonKey) }}</div>
+                                    @endif
                                 </td>
                                 <td class="px-2 py-2">
                                     <div class="font-medium text-zinc-900 dark:text-zinc-100">{{ $item->stepLabel }}</div>
                                     @if ($item->step)
                                         <div class="font-mono text-[10px] text-zinc-400">{{ $item->step }}</div>
                                     @endif
+                                    @if ($section['key'] !== 'recent_outcomes' && $item->stepStartedAtIso)
                                     <div
                                         class="mt-1 text-[11px] text-zinc-500"
                                         x-data="{ started: @js($item->stepStartedAtIso), label: '—' }"
@@ -116,6 +131,7 @@
                                         "
                                         x-text="'{{ __('messages.automation_step_duration') }}: ' + label"
                                     ></div>
+                                    @endif
                                 </td>
                                 <td class="px-2 py-2">
                                     <span @class([

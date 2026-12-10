@@ -38,5 +38,8 @@ final readonly class AutomationOperationsItemDTO
         public ?string $nextReconcileAtIso,
         public int $attempt,
         public ?string $detailRunUuid,
+        public ?int $customerId,
+        public ?string $customerName,
+        public ?string $failureReasonKey,
     ) {}
 }

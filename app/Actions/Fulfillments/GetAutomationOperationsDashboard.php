@@ -95,7 +95,8 @@ final class GetAutomationOperationsDashboard
         return FulfillmentAutomationRun::query()
             ->active()
             ->with([
-                'fulfillment.order:id,order_number',
+                'fulfillment.order:id,order_number,user_id',
+                'fulfillment.order.user:id,name,username',
                 'fulfillment.orderItem.product:id,name',
                 'fulfillment.orderItem.package:id,name',
             ])
@@ -112,7 +113,8 @@ final class GetAutomationOperationsDashboard
         return FulfillmentAutomationRun::query()
             ->where('status', FulfillmentAutomationRunStatus::NeedsReview)
             ->with([
-                'fulfillment.order:id,order_number',
+                'fulfillment.order:id,order_number,user_id',
+                'fulfillment.order.user:id,name,username',
                 'fulfillment.orderItem.product:id,name',
                 'fulfillment.orderItem.package:id,name',
             ])
@@ -130,7 +132,7 @@ final class GetAutomationOperationsDashboard
             ->where('status', FulfillmentStatus::Processing)
             ->where('meta->automation->awaiting_wasim_reconcile', true)
             ->with([
-                'order:id,order_number',
+                'order:id,order_number,user_id', 'order.user:id,name,username',
                 'orderItem.product:id,name',
                 'orderItem.package:id,name',
                 'automationRuns' => fn ($query) => $query->latest('id')->limit(1),
@@ -185,7 +187,8 @@ final class GetAutomationOperationsDashboard
         return FulfillmentAutomationRun::query()
             ->terminal()
             ->with([
-                'fulfillment.order:id,order_number',
+                'fulfillment.order:id,order_number,user_id',
+                'fulfillment.order.user:id,name,username',
                 'fulfillment.orderItem.product:id,name',
                 'fulfillment.orderItem.package:id,name',
             ])
@@ -315,7 +318,7 @@ final class GetAutomationOperationsDashboard
                 ->where('status', FulfillmentStatus::Queued)
                 ->whereNull('claimed_by')
                 ->where('provider', 'browser:wasim')
-                ->with(['order:id,order_number', 'orderItem.product:id,name', 'orderItem.package:id,name'])
+                ->with(['order:id,order_number,user_id', 'order.user:id,name,username', 'orderItem.product:id,name', 'orderItem.package:id,name'])
                 ->latest('id')
                 ->limit(self::LIST_LIMIT)
                 ->get();
@@ -329,7 +332,7 @@ final class GetAutomationOperationsDashboard
             $awaiting = Fulfillment::query()
                 ->where('status', FulfillmentStatus::Processing)
                 ->where('meta->automation->awaiting_wasim_reconcile', true)
-                ->with(['order:id,order_number', 'orderItem.product:id,name', 'orderItem.package:id,name'])
+                ->with(['order:id,order_number,user_id', 'order.user:id,name,username', 'orderItem.product:id,name', 'orderItem.package:id,name'])
                 ->latest('updated_at')
                 ->limit(self::LIST_LIMIT)
                 ->get();
