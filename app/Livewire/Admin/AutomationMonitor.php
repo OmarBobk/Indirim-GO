@@ -421,7 +421,7 @@ final class AutomationMonitor extends Component
         return FulfillmentAutomationRun::query()
             ->with([
                 'fulfillment.order:id,order_number,user_id,created_at',
-                'fulfillment.order.user:id,username',
+                'fulfillment.order.user:id,username,name',
                 'fulfillment.orderItem.package:id,name',
             ])
             ->when($this->statusFilter === 'running', fn (Builder $query): Builder => $query->active())
@@ -535,7 +535,7 @@ final class AutomationMonitor extends Component
         return FulfillmentAutomationRun::query()
             ->with([
                 'fulfillment.order:id,order_number,user_id,created_at',
-                'fulfillment.order.user:id,username',
+                'fulfillment.order.user:id,username,name',
                 'fulfillment.orderItem.package:id,name',
                 'progressEvents' => fn ($q) => $q->orderByDesc('sequence')->limit(40),
             ])

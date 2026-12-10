@@ -10,6 +10,7 @@ use App\Enums\FulfillmentStatus;
 use App\Enums\OrderItemStatus;
 use App\Enums\OrderStatus;
 use App\Livewire\Admin\AutomationMonitor;
+use App\Models\Category;
 use App\Models\Fulfillment;
 use App\Models\FulfillmentAutomationRun;
 use App\Models\Order;
@@ -22,6 +23,7 @@ use App\Support\Automation\AutomationRunLivenessClassifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
@@ -59,7 +61,13 @@ beforeEach(function (): void {
 function seedOpsFulfillment(array $fulfillmentMeta = [], array $runAttrs = []): array
 {
     $user = User::factory()->create();
-    $package = Package::factory()->create(['fulfillment_provider' => 'browser:wasim', 'name' => 'Ops Pack']);
+    $category = Category::factory()->create(['order' => (int) Category::max('order') + 1]);
+    $package = Package::factory()->create([
+        'category_id' => $category->id,
+        'order' => (int) Package::max('order') + 1,
+        'fulfillment_provider' => 'browser:wasim',
+        'name' => 'Ops Pack',
+    ]);
     $product = Product::factory()->create(['package_id' => $package->id, 'name' => 'Ops Product', 'entry_price' => 5]);
 
     $order = Order::create([
@@ -265,4 +273,32 @@ it('presents succeeded purchase awaiting reconcile honestly', function (): void 
 
     expect($recent)->not->toBeNull()
         ->and($recent->presentation)->toBe('supplier_accepted_awaiting_reconcile');
+});
+
+it('shows verified failure separately from the last step and links the exact fulfillment', function (): void {
+    [$fulfillment, $run] = seedOpsFulfillment(runAttrs: [
+        'status' => FulfillmentAutomationRunStatus::Failed,
+        'finished_at' => now(),
+        'error_code' => 'supplier_order_rejected',
+        'error_message' => 'PRIVATE-FAILURE-DATA',
+    ]);
+    [, $unknown] = seedOpsFulfillment(runAttrs: [
+        'status' => FulfillmentAutomationRunStatus::Failed,
+        'finished_at' => now(),
+    ]);
+    $admin = User::factory()->create()->assignRole('admin');
+    $admin->givePermissionTo(Permission::firstOrCreate(['name' => 'view_fulfillments']));
+
+    $items = collect(app(GetAutomationOperationsDashboard::class)->handle()->recentOutcomes)->keyBy('runUuid');
+    expect($items[$run->uuid]->failureReasonKey)->toBe('operations_diag.supplier_rejected')
+        ->and($items[$run->uuid]->customerId)->toBe($fulfillment->order->user_id)
+        ->and($items[$unknown->uuid]->failureReasonKey)->toBe('operations_diag.unconfirmed')
+        ->and(json_encode($items))->not->toContain('PRIVATE-FAILURE-DATA');
+
+    Livewire::actingAs($admin)
+        ->test(AutomationMonitor::class)
+        ->call('selectRun', $run->uuid)
+        ->assertSee(__('operations_diag.supplier_rejected'))
+        ->assertSee(__('operations_diag.last_step'))
+        ->assertSeeHtml('href="'.route('fulfillments', ['fulfillment' => $fulfillment->id]).'"');
 });

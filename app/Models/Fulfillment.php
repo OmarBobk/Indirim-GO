@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Fulfillments track per-item delivery state after payment.
@@ -76,6 +77,12 @@ class Fulfillment extends Model
     public function logs(): HasMany
     {
         return $this->hasMany(FulfillmentLog::class);
+    }
+
+    public function terminalLog(): HasOne
+    {
+        return $this->hasOne(FulfillmentLog::class)
+            ->ofMany(['id' => 'max'], fn ($query) => $query->whereIn('message', ['Fulfillment completed', 'Fulfillment failed']));
     }
 
     public function automationRuns(): HasMany

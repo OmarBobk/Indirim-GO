@@ -91,6 +91,22 @@ final class AutomationOperationsPresenter
         );
     }
 
+    public static function failureReasonKey(?FulfillmentAutomationRun $run): ?string
+    {
+        if ($run === null || ! in_array($run->status, [FulfillmentAutomationRunStatus::Failed, FulfillmentAutomationRunStatus::NeedsReview], true)) {
+            return null;
+        }
+
+        return 'operations_diag.'.match ($run->error_code) {
+            'supplier_order_rejected' => 'supplier_rejected',
+            'supplier_order_cancelled' => 'supplier_cancelled',
+            'margin_insufficient' => 'margin',
+            'automation_timeout' => 'timeout',
+            'uncertain_submission', 'unknown_supplier_response', 'duplicate_submission_warning' => 'uncertain_submission',
+            default => 'unconfirmed',
+        };
+    }
+
     private function safeString(mixed $value): ?string
     {
         if (! is_string($value)) {
@@ -127,6 +143,8 @@ final class AutomationOperationsPresenter
     ): AutomationOperationsItemDTO {
         $fulfillment?->loadMissing(['order', 'orderItem.product', 'orderItem.package']);
 
+        $order = $fulfillment?->order;
+        $customer = $order?->relationLoaded('user') ? $order->user : null;
         $snapshot = $run?->progress_snapshot ?? [];
         $resultPayload = is_array($run?->result_payload) ? $run->result_payload : [];
         $step = $run?->currentProgressStep();
@@ -185,6 +203,9 @@ final class AutomationOperationsPresenter
                 : null,
             attempt: (int) ($run?->attempt ?? data_get($fulfillment?->meta, 'automation.reconcile_attempts', 0)),
             detailRunUuid: $run?->uuid,
+            customerId: $customer?->id,
+            customerName: $customer?->name ?: $customer?->username,
+            failureReasonKey: self::failureReasonKey($run),
         );
     }
 }

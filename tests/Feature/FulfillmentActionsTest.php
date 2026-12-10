@@ -793,3 +793,33 @@ test('missing and unauthorized fulfillment links do not open details', function 
             ->assertSee(__('messages.fulfillment_link_unavailable'));
     }
 });
+
+test('global table shows the latest recorded terminal executor instead of the assigned supervisor', function (): void {
+    $admin = User::factory()->create()->assignRole('admin');
+    $worker = User::factory()->create(['name' => 'Manual Operator']);
+    $automatic = makeFulfillment();
+    $manual = makeFulfillment();
+
+    $automatic->update(['status' => FulfillmentStatus::Completed]);
+    $manual->update(['status' => FulfillmentStatus::Completed, 'claimed_by' => $admin->id]);
+
+    foreach ([[$automatic, 'automation', null], [$manual, 'admin', $worker->id]] as [$task, $actor, $actorId]) {
+        $task->logs()->create([
+            'level' => FulfillmentLogLevel::Error,
+            'message' => 'Fulfillment failed',
+            'context' => ['action' => 'failed', 'actor' => 'automation'],
+        ]);
+        $task->logs()->create([
+            'level' => FulfillmentLogLevel::Info,
+            'message' => 'Fulfillment completed',
+            'context' => ['action' => 'completed', 'actor' => $actor, 'actor_id' => $actorId],
+        ]);
+        $task->logs()->create(['level' => FulfillmentLogLevel::Info, 'message' => 'Unrelated audit event']);
+    }
+
+    Livewire::actingAs($admin)
+        ->test('pages::backend.fulfillments.index')
+        ->assertSee(__('operations_diag.automated'))
+        ->assertSee('Manual Operator')
+        ->assertSee($manual->order->user->name);
+});

@@ -437,6 +437,9 @@
             @if ($this->selectedRun)
                 @php($panelRun = $this->selectedRun)
                 @php($artifactItems = $this->artifactItemsForRun($panelRun))
+                @php($panelReason = \App\Support\Automation\AutomationOperationsPresenter::failureReasonKey($panelRun))
+                @php($panelCustomer = $panelRun->fulfillment?->order?->user)
+                @php($panelItem = $panelRun->fulfillment?->orderItem)
                 <div class="flex items-start justify-between gap-3 border-b border-zinc-100 p-4 dark:border-zinc-800">
                     <div class="min-w-0 space-y-1">
                         <div class="font-mono text-xs text-zinc-500 dark:text-zinc-400">{{ Str::limit($panelRun->uuid, 20, '…') }}</div>
@@ -455,6 +458,12 @@
                 </div>
 
                 <div class="flex-1 overflow-y-auto p-4 space-y-5">
+                    @if ($panelReason)
+                        <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+                            <div class="font-semibold">{{ __('messages.failure_reason') }}</div>
+                            <div>{{ __($panelReason) }}</div>
+                        </div>
+                    @endif
                     <dl class="grid grid-cols-2 gap-3 text-sm">
                         <div>
                             <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.id') }}</dt>
@@ -462,7 +471,34 @@
                         </div>
                         <div>
                             <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.fulfillment') }}</dt>
-                            <dd class="font-mono text-zinc-900 dark:text-zinc-100">#{{ $panelRun->fulfillment_id }}</dd>
+                            <dd>
+                                @can('viewAny', \App\Models\Fulfillment::class)
+                                    <a class="underline underline-offset-2" href="{{ route('fulfillments', ['fulfillment' => $panelRun->fulfillment_id]) }}" wire:navigate>
+                                        {{ __('operations_diag.open_fulfillment') }} #{{ $panelRun->fulfillment_id }}
+                                    </a>
+                                @else
+                                    #{{ $panelRun->fulfillment_id }}
+                                @endcan
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.customer') }}</dt>
+                            <dd>{{ $panelCustomer ? ($panelCustomer->name ?: $panelCustomer->username).' · #'.$panelCustomer->id : '—' }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.item') }}</dt>
+                            <dd>
+                                {{ $panelItem?->name ?? '—' }}
+                                @if ($panelItem)
+                                    <div class="text-xs text-zinc-500 dark:text-zinc-400">
+                                        @if ($panelItem->amount_mode === \App\Enums\ProductAmountMode::Custom && $panelItem->requested_amount !== null)
+                                            {{ number_format((float) $panelItem->requested_amount) }} {{ $panelItem->amount_unit_label }}
+                                        @else
+                                            {{ __('messages.quantity') }}: {{ $panelItem->quantity }}
+                                        @endif
+                                    </div>
+                                @endif
+                            </dd>
                         </div>
                         <div>
                             <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.order') }}</dt>
@@ -493,7 +529,7 @@
                             <dd>{{ $panelRun->callback_received_at?->format('Y-m-d H:i:s') ?? '—' }}</dd>
                         </div>
                         <div>
-                            <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.automation_current_step') }}</dt>
+                            <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('operations_diag.last_step') }}</dt>
                             <dd>{{ $this->progressStepLabel($panelRun->currentProgressStep()) }}</dd>
                         </div>
                         <div>

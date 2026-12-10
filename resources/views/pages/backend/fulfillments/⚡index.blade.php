@@ -433,7 +433,7 @@ new class extends Component
 
     public function getAllPageProperty(): LengthAwarePaginator
     {
-        return app(GetFulfillments::class)->handle(
+        $page = app(GetFulfillments::class)->handle(
             $this->search,
             $this->adminTableStatusFilter ?? $this->statusFilter,
             $this->perPage,
@@ -445,6 +445,43 @@ new class extends Component
             $this->customerSearch,
             $this->orderSearch
         );
+
+        if ($this->isAdmin) {
+            $tasks = $page->getCollection()->load('terminalLog');
+            $labels = $this->globalExecutorLabels($tasks);
+
+            foreach ($tasks as $task) {
+                $task->setAttribute('global_executor_label', $labels[$task->id]);
+            }
+        }
+
+        return $page;
+    }
+
+    private function globalExecutorLabels(Collection $fulfillments): array
+    {
+        $ids = $fulfillments->map(fn (Fulfillment $task) => data_get($task->terminalLog?->context, 'actor_id'))
+            ->filter()->unique()->values();
+        $users = $ids->isEmpty() ? collect() : User::query()->whereKey($ids->all())->get(['id', 'name', 'username'])->keyBy('id');
+
+        return $fulfillments->mapWithKeys(function (Fulfillment $task) use ($users): array {
+            $terminal = in_array($task->status, [FulfillmentStatus::Completed, FulfillmentStatus::Failed], true);
+            $context = $task->terminalLog?->context ?? [];
+            $isMatchingOutcome = ($context['action'] ?? null) === $task->status->value;
+            $actor = $isMatchingOutcome ? ($context['actor'] ?? null) : null;
+            $id = $isMatchingOutcome ? ($context['actor_id'] ?? null) : null;
+            $user = $id ? $users->get($id) : null;
+
+            $label = match (true) {
+                ! $terminal => $task->claimer?->name ?: ($task->claimer?->username ?: ($task->claimed_by ? '#'.$task->claimed_by : __('messages.unassigned'))),
+                $id !== null => $user?->name ?: ($user?->username ?: '#'.$id),
+                $actor === 'automation' => __('operations_diag.automated'),
+                $actor === 'system' => __('messages.system'),
+                default => __('messages.unknown'),
+            };
+
+            return [$task->id => $label];
+        })->all();
     }
 
     public function getSupervisorFilterUsersProperty(): Collection
@@ -1412,7 +1449,10 @@ new class extends Component
             <section id="panel-table" role="tabpanel" aria-labelledby="tab-table" class="mt-4 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 dark:border-zinc-700 dark:bg-zinc-950/50" x-show="adminTab === 'table'" x-cloak>
                 <div class="mb-3 flex items-center justify-between">
                     <flux:heading size="sm">Global task table</flux:heading>
-                    <flux:badge color="gray">{{ $this->allPage->total() }} total</flux:badge>
+                    @php
+                        $globalPage = $this->allPage;
+                    @endphp
+                    <flux:badge color="gray">{{ $globalPage->total() }} total</flux:badge>
                 </div>
                 <div class="mb-3 grid gap-3 md:grid-cols-3">
                     <div>
@@ -1476,77 +1516,85 @@ new class extends Component
                     <table class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-700">
                         <thead class="bg-zinc-50 dark:bg-zinc-800/60">
                             <tr class="text-left text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                                <th class="px-4 py-2">ID</th>
-                                <th class="px-4 py-2">Order ID</th>
-                                <th class="px-4 py-2">Username</th>
-                                <th class="px-4 py-2">Item</th>
-                                <th class="px-4 py-2 align-bottom">
-                                    <span class="block">{{ __('messages.subtotal') }}</span>
-                                    <span class="block text-[10px] font-semibold leading-tight text-zinc-400 dark:text-zinc-500">{{ __('messages.amount') }}</span>
-                                </th>
-                                <th class="px-4 py-2">Supervisor</th>
-                                <th class="px-4 py-2">Status</th>
-                                <th class="px-4 py-2">Updated</th>
-                                <th class="px-4 py-2">Actions</th>
+                                <th scope="col" class="px-4 py-2">{{ __('messages.status') }}</th>
+                                <th scope="col" class="px-4 py-2">{{ __('messages.customer') }}</th>
+                                <th scope="col" class="px-4 py-2">{{ __('messages.item') }}</th>
+                                <th scope="col" class="px-4 py-2">{{ __('operations_diag.line_subtotal') }}</th>
+                                <th scope="col" class="px-4 py-2">{{ __('operations_diag.executor') }}</th>
+                                <th scope="col" class="px-4 py-2">{{ __('messages.created') }}</th>
+                                <th scope="col" class="px-4 py-2">{{ __('messages.actions') }}</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
-                            @forelse ($this->allPage as $fulfillment)
-                                <tr>
-                                    <td class="px-4 py-2 text-zinc-700 dark:text-zinc-200">#{{ $fulfillment->id }}</td>
-                                    <td class="px-4 py-2 font-mono text-zinc-700 dark:text-zinc-200">{{ $this->fulfillmentOrderReference($fulfillment) }}</td>
-                                    <td class="px-4 py-2 text-zinc-700 dark:text-zinc-200">{{ $fulfillment->order?->user?->username ?? '—' }}</td>
-                                    <td class="px-4 py-2 text-zinc-700 dark:text-zinc-200">{{ $fulfillment->orderItem?->name ?? __('messages.unknown_item') }}</td>
-                                    <td class="px-4 py-2 text-zinc-700 dark:text-zinc-200">
-                                        @php
-                                            $tableItem = $fulfillment->orderItem;
-                                            $tableCurrency = $fulfillment->order?->currency ?? 'USD';
-                                            $tableIsCustomAmount = ($tableItem?->amount_mode ?? ProductAmountMode::Fixed) === ProductAmountMode::Custom;
-                                        @endphp
-                                        <div class="flex flex-col gap-0.5">
-                                            <span class="font-mono text-sm tabular-nums text-zinc-900 dark:text-zinc-100" dir="ltr">
-                                                @if ($tableItem?->line_total !== null)
-                                                    {{ number_format((float) $tableItem->line_total, 2) }} {{ $tableCurrency }}
-                                                @else
-                                                    —
-                                                @endif
-                                            </span>
-                                            <span class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400" dir="ltr">
-                                                @if ($tableItem === null)
-                                                    —
-                                                @elseif ($tableIsCustomAmount && $tableItem->requested_amount !== null)
-                                                    {{ number_format((float) $tableItem->requested_amount) }}{{ $tableItem->amount_unit_label ? ' '.$tableItem->amount_unit_label : '' }}
+                            @forelse ($globalPage as $fulfillment)
+                                @php
+                                    $tableItem = $fulfillment->orderItem;
+                                    $customer = $fulfillment->order?->user;
+                                    $tableIsCustomAmount = $tableItem?->amount_mode === ProductAmountMode::Custom;
+                                @endphp
+                                <tr wire:key="global-fulfillment-{{ $fulfillment->id }}" class="align-top">
+                                    <td class="px-4 py-2">
+                                        <flux:badge color="{{ $this->statusBadgeColor($fulfillment->status) }}">{{ __('messages.fulfillment_status_'.$fulfillment->status->value) }}</flux:badge>
+                                        <div class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">#{{ $fulfillment->id }}</div>
+                                    </td>
+                                    <td class="px-4 py-2">
+                                        <div class="font-medium">{{ $customer?->name ?: ($customer?->username ?: __('messages.unknown_user')) }}</div>
+                                        @if ($customer)
+                                            <div class="text-xs text-zinc-500 dark:text-zinc-400">#{{ $customer->id }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-2">
+                                        <div>{{ $tableItem?->name ?? __('messages.unknown_item') }}</div>
+                                        @if ($tableItem)
+                                            <div class="text-xs text-zinc-500 dark:text-zinc-400">
+                                                @if ($tableIsCustomAmount && $tableItem->requested_amount !== null)
+                                                    {{ number_format((float) $tableItem->requested_amount) }} {{ $tableItem->amount_unit_label }}
                                                 @else
                                                     {{ __('messages.quantity') }}: {{ $tableItem->quantity }}
                                                 @endif
-                                            </span>
+                                            </div>
+                                        @endif
+                                    </td>
+                                    <td class="whitespace-nowrap px-4 py-2 font-mono tabular-nums" dir="ltr">
+                                        @if ($tableItem?->line_total !== null)
+                                            {{ number_format((float) $tableItem->line_total, 2) }} {{ $fulfillment->order?->currency }}
+                                        @else
+                                            —
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-2">{{ $fulfillment->global_executor_label }}</td>
+                                    <td class="whitespace-nowrap px-4 py-2">
+                                        @if ($fulfillment->created_at)
+                                            <time datetime="{{ $fulfillment->created_at->toIso8601String() }}">{{ $fulfillment->created_at->format('Y-m-d H:i') }}</time>
+                                        @endif
+                                        @if ($fulfillment->updated_at && (! $fulfillment->created_at || ! $fulfillment->updated_at->equalTo($fulfillment->created_at)))
+                                            <div class="text-xs text-zinc-500 dark:text-zinc-400">
+                                                {{ __('messages.updated') }}: {{ $fulfillment->updated_at->diffForHumans() }}
+                                            </div>
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-2">
+                                        <div class="flex items-center gap-1">
+                                            <flux:button size="sm" variant="ghost" wire:click="openDetails({{ $fulfillment->id }})">{{ __('messages.details') }}</flux:button>
+                                            <flux:dropdown position="bottom end">
+                                                <flux:button variant="ghost" size="sm" icon-trailing="chevron-down">{{ __('messages.actions') }}</flux:button>
+                                                <flux:menu>
+                                                    <flux:menu.item wire:click="openForceCompleteModal({{ $fulfillment->id }})">Force complete</flux:menu.item>
+                                                    <flux:menu.item wire:click="openForceFailModal({{ $fulfillment->id }})">Force fail</flux:menu.item>
+                                                </flux:menu>
+                                            </flux:dropdown>
                                         </div>
-                                    </td>
-                                    <td class="px-4 py-2 text-zinc-700 dark:text-zinc-200">{{ $fulfillment->claimer?->name ?? $fulfillment->claimer?->username ?? '—' }}</td>
-                                    <td class="px-4 py-2">
-                                        <flux:badge color="{{ $this->statusBadgeColor($fulfillment->status) }}">{{ __('messages.fulfillment_status_'.$fulfillment->status->value) }}</flux:badge>
-                                    </td>
-                                    <td class="px-4 py-2 text-zinc-500 dark:text-zinc-400">{{ optional($fulfillment->updated_at)->diffForHumans() }}</td>
-                                    <td class="px-4 py-2">
-                                        <flux:dropdown position="bottom end">
-                                            <flux:button variant="ghost" size="sm" icon-trailing="chevron-down">Actions</flux:button>
-                                            <flux:menu>
-                                                <flux:menu.item wire:click="openDetails({{ $fulfillment->id }})">Inspect</flux:menu.item>
-                                                <flux:menu.item wire:click="openForceCompleteModal({{ $fulfillment->id }})">Force complete</flux:menu.item>
-                                                <flux:menu.item wire:click="openForceFailModal({{ $fulfillment->id }})">Force fail</flux:menu.item>
-                                            </flux:menu>
-                                        </flux:dropdown>
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="9" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No tasks match current filters.</td>
+                                    <td colspan="7" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No tasks match current filters.</td>
                                 </tr>
                             @endforelse
                         </tbody>
                     </table>
                 </div>
-                <div class="mt-3">{{ $this->allPage->links() }}</div>
+                <div class="mt-3">{{ $globalPage->links() }}</div>
             </section>
         @endif
     </section>
