@@ -334,6 +334,7 @@ return [
     'select_product' => 'اختر المنتج',
     'fulfillments' => 'عمليات التسليم',
     'fulfillments_intro' => 'تابع تقدم تسليم الطلبات الرقمية.',
+    'fulfillment_link_unavailable' => 'تعذّر فتح تفاصيل هذا التنفيذ.',
     'fulfillment_details' => 'تفاصيل التسليم',
     'fulfillment_logs' => 'سجل التسليم',
     'fulfillment_search_placeholder' => 'ابحث برقم الطلب أو رقم المعاملة أو البريد الإلكتروني',

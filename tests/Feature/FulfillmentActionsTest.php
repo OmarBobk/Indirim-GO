@@ -763,3 +763,33 @@ test('fail with wallet refund rolls back fulfillment when refund is not allowed'
         ->where('type', \App\Enums\WalletTransactionType::Refund)
         ->exists())->toBeFalse();
 });
+
+test('fulfillment links open the exact completed record outside the queue filters', function (): void {
+    $admin = User::factory()->create()->assignRole('admin');
+    $fulfillment = makeFulfillment();
+    $fulfillment->update(['status' => FulfillmentStatus::Completed]);
+
+    Livewire::actingAs($admin)
+        ->withQueryParams(['fulfillment' => $fulfillment->id, 'customerSearch' => 'not in this list'])
+        ->test('pages::backend.fulfillments.index')
+        ->assertSet('selectedFulfillmentId', $fulfillment->id)
+        ->assertSet('showDetailsModal', true)
+        ->call('closeDetails')
+        ->assertSet('fulfillment', null)
+        ->assertSet('showDetailsModal', false);
+});
+
+test('missing and unauthorized fulfillment links do not open details', function (): void {
+    $user = User::factory()->create()->givePermissionTo('view_fulfillments');
+    $fulfillment = makeFulfillment();
+    $fulfillment->update(['status' => FulfillmentStatus::Completed]);
+
+    foreach ([$fulfillment->id, $fulfillment->id + 1] as $id) {
+        Livewire::actingAs($user)
+            ->withQueryParams(['fulfillment' => $id])
+            ->test('pages::backend.fulfillments.index')
+            ->assertSet('selectedFulfillmentId', null)
+            ->assertSet('showDetailsModal', false)
+            ->assertSee(__('messages.fulfillment_link_unavailable'));
+    }
+});
