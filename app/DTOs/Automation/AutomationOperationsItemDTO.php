@@ -41,5 +41,6 @@ final readonly class AutomationOperationsItemDTO
         public ?int $customerId,
         public ?string $customerName,
         public ?string $failureReasonKey,
+        public ?string $finishedAtIso = null,
     ) {}
 }
