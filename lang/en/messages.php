@@ -328,6 +328,7 @@ return [
     'pricing_rule_active' => 'Active',
     'fulfillments' => 'Fulfillments',
     'fulfillments_intro' => 'Track delivery progress for digital orders.',
+    'fulfillment_link_unavailable' => 'These fulfillment details are unavailable.',
     'fulfillment_details' => 'Fulfillment details',
     'fulfillment_logs' => 'Fulfillment logs',
     'fulfillment_search_placeholder' => 'Search by order number, order ID, or user email',

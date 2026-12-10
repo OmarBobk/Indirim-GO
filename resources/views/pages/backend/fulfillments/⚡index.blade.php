@@ -151,6 +151,7 @@ new class extends Component
     {
         $fulfillment = Fulfillment::query()->findOrFail($fulfillmentId);
         $this->authorize('view', $fulfillment);
+        $this->resetErrorBag('fulfillmentLink');
         $this->selectedFulfillmentId = $fulfillmentId;
         $this->showDetailsModal = true;
     }
@@ -167,18 +168,12 @@ new class extends Component
             return;
         }
 
+        $this->resetErrorBag('fulfillmentLink');
         $fulfillment = Fulfillment::query()->find($this->fulfillment);
 
-        if ($fulfillment === null) {
-            $this->fulfillment = null;
-
-            return;
-        }
-
-        try {
-            $this->authorize('view', $fulfillment);
-        } catch (\Illuminate\Auth\Access\AuthorizationException) {
-            $this->fulfillment = null;
+        if ($fulfillment === null || auth()->user()->cannot('view', $fulfillment)) {
+            $this->closeDetails();
+            $this->addError('fulfillmentLink', __('messages.fulfillment_link_unavailable'));
 
             return;
         }
@@ -944,6 +939,12 @@ new class extends Component
     }"
     x-init="init(); startTicker()"
 >
+    @error('fulfillmentLink')
+        <div role="alert" class="rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
+            {{ $message }}
+        </div>
+    @enderror
+
     <section class="sticky top-0 z-20 rounded-2xl border border-zinc-200/80 bg-white/95 p-4 shadow-sm backdrop-blur-md dark:border-zinc-700 dark:bg-zinc-900/95">
         <div class="pointer-events-none absolute inset-x-0 top-0 h-24 bg-linear-to-r from-emerald-500/10 via-cyan-500/10 to-blue-500/10 dark:from-emerald-400/5 dark:via-cyan-400/5 dark:to-blue-400/5"></div>
         <div class="min-w-0 flex flex-wrap items-start justify-between gap-4">

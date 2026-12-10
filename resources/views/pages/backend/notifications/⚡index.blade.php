@@ -1,5 +1,8 @@
 <?php
 
+use App\Models\Fulfillment;
+use App\Notifications\FulfillmentCreatedNotification;
+use App\Notifications\FulfillmentProcessFailedNotification;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
@@ -176,6 +179,12 @@ new class extends Component
                                     $title = $data['title'] ?? '';
                                     $message = $data['message'] ?? '';
                                     $url = $data['url'] ?? null;
+                                    $sourceId = $data['source_id'] ?? null;
+                                    if (in_array($notification->type, [FulfillmentCreatedNotification::class, FulfillmentProcessFailedNotification::class], true)
+                                        && ($data['source_type'] ?? null) === Fulfillment::class
+                                        && filter_var($sourceId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false) {
+                                        $url = route('fulfillments', ['fulfillment' => $sourceId]);
+                                    }
                                     $isUnread = $notification->read_at === null;
                                 @endphp
                                 <tr

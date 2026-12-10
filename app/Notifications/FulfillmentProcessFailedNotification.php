@@ -25,13 +25,15 @@ class FulfillmentProcessFailedNotification extends BaseNotification
      */
     public function toFcm(object $notifiable): array
     {
-        $path = Route::has('fulfillments') ? parse_url(route('fulfillments'), PHP_URL_PATH) : '/fulfillments';
+        $path = Route::has('fulfillments')
+            ? route('fulfillments', ['fulfillment' => $this->sourceId], false)
+            : '/fulfillments?fulfillment='.$this->sourceId;
 
         return [
             'title' => __('notifications.fulfillment_process_failed_title'),
             'body' => $this->message,
             'sound' => '/sounds/fulfillment.mp3',
-            'url' => $path ?: '/fulfillments',
+            'url' => $path,
         ];
     }
 
@@ -46,7 +48,7 @@ class FulfillmentProcessFailedNotification extends BaseNotification
                 'order_id' => $fulfillment->order_id,
                 'error' => $errorMessage,
             ]),
-            url: Route::has('fulfillments') ? route('fulfillments') : null
+            url: Route::has('fulfillments') ? route('fulfillments', ['fulfillment' => $fulfillment->id]) : null
         );
     }
 }
