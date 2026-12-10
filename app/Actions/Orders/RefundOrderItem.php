@@ -219,7 +219,7 @@ class RefundOrderItem
      * Custom-amount lines store a per-custom-unit price that often rounds to 0.00 at 2dp; the paid total is line_total.
      * Fixed lines with quantity > 1 use one fulfillment per unit, so refund one unit's share (unit_price, or line_total / qty fallback).
      */
-    private function refundAmountForFulfillment(OrderItem $item): float
+    public function refundAmountForFulfillment(OrderItem $item): float
     {
         $mode = $item->amount_mode ?? ProductAmountMode::Fixed;
         $lineTotal = (float) $item->line_total;
