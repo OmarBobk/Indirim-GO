@@ -7,7 +7,7 @@ return [
     'automated' => 'Automation',
     'last_step' => 'Last recorded step',
     'unconfirmed' => 'No confirmed cause recorded. Review the fulfillment.',
-    'supplier_rejected' => 'Supplier rejected the order',
+    'supplier_rejected' => 'Supplier reply needs review',
     'margin' => 'Price no longer meets the margin threshold',
     'timeout' => 'Automation timed out',
     'uncertain_submission' => 'Submission not confirmed',

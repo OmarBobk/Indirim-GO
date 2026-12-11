@@ -12,6 +12,7 @@ use App\Models\FulfillmentAutomationRun;
 use App\Services\FulfillmentAutomationService;
 use App\Actions\Orders\RefundOrderItem;
 use App\Actions\Refunds\ApproveRefundRequest;
+use App\Actions\Refunds\RefundFailedFulfillment;
 use App\Enums\FulfillmentStatus;
 use App\Enums\ProductAmountMode;
 use App\Enums\WalletTransactionType;
@@ -151,7 +152,7 @@ new class extends Component
     {
         $fulfillment = Fulfillment::query()->findOrFail($fulfillmentId);
         $this->authorize('view', $fulfillment);
-        $this->resetErrorBag('fulfillmentLink');
+        $this->resetErrorBag(['fulfillmentLink', 'opsRefund']);
         $this->selectedFulfillmentId = $fulfillmentId;
         $this->showDetailsModal = true;
     }
@@ -159,6 +160,7 @@ new class extends Component
     public function closeDetails(): void
     {
         $this->fulfillment = null;
+        $this->resetErrorBag('opsRefund');
         $this->reset(['showDetailsModal', 'selectedFulfillmentId']);
     }
 
@@ -332,6 +334,35 @@ new class extends Component
         }
 
         $this->success(__('messages.fulfillment_marked_failed'));
+    }
+
+    public function confirmFailedFulfillmentRefund(int $fulfillmentId, string $amount): void
+    {
+        $this->resetErrorBag('opsRefund');
+        $this->authorize('process_refunds');
+
+        try {
+            app(RefundFailedFulfillment::class)->handle(auth()->user(), $fulfillmentId, $amount);
+            $this->success(__('ops_refund.posted'));
+        } catch (ValidationException $exception) {
+            $this->addError('opsRefund', $exception->validator->errors()->first());
+        }
+    }
+
+    /** @return array{state: string, amount: ?string}|null */
+    public function getFailedRefundPreviewProperty(): ?array
+    {
+        if (! $this->showDetailsModal || auth()->user()?->cannot('process_refunds')) {
+            return null;
+        }
+
+        $fulfillment = $this->selectedFulfillment;
+        if ($fulfillment === null || $fulfillment->status !== FulfillmentStatus::Failed
+            || auth()->user()->cannot('view', $fulfillment)) {
+            return null;
+        }
+
+        return app(RefundFailedFulfillment::class)->preview($fulfillment);
     }
 
     public function retryFulfillment(int $fulfillmentId): void
@@ -1798,6 +1829,31 @@ new class extends Component
                                         {{ $this->selectedFulfillment->last_error }}
                                     </div>
                                 </flux:callout>
+                            @endif
+
+                            @if ($refund = $this->failedRefundPreview)
+                                <div class="mb-4 space-y-2 rounded-xl border border-zinc-200 p-3 dark:border-zinc-700" data-test="failed-refund-card">
+                                    <div class="font-semibold">{{ __('ops_refund.heading') }}</div>
+                                    @if ($refund['state'] === 'available')
+                                        <p class="text-sm">{{ __('ops_refund.paid_share') }}: <bdi dir="ltr">{{ $refund['amount'] }} USD</bdi></p>
+                                        <flux:button
+                                            size="sm"
+                                            variant="primary"
+                                            wire:click="confirmFailedFulfillmentRefund({{ $this->selectedFulfillment->id }}, '{{ $refund['amount'] }}')"
+                                            wire:confirm="{{ __('ops_refund.confirm', ['amount' => $refund['amount']]) }}"
+                                            wire:loading.attr="disabled"
+                                            wire:target="confirmFailedFulfillmentRefund"
+                                            data-test="confirm-failed-refund"
+                                        >
+                                            {{ __('ops_refund.button') }}
+                                        </flux:button>
+                                    @else
+                                        <p class="text-sm">{{ __('ops_refund.'.$refund['state']) }}</p>
+                                    @endif
+                                    @error('opsRefund')
+                                        <p role="alert" class="text-sm text-red-700 dark:text-red-300">{{ $message }}</p>
+                                    @enderror
+                                </div>
                             @endif
 
                             <div class="space-y-3">

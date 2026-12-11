@@ -823,3 +823,117 @@ test('global table shows the latest recorded terminal executor instead of the as
         ->assertSee('Manual Operator')
         ->assertSee($manual->order->user->name);
 });
+
+function seedPaidFailedRefund(): array
+{
+    $failed = makeFulfillment();
+    $failed->update(['status' => FulfillmentStatus::Failed]);
+    $order = $failed->order;
+    $order->update(['subtotal' => 40, 'total' => 40, 'paid_at' => now()]);
+    $failed->orderItem->update(['quantity' => 2, 'line_total' => 40, 'unit_price' => 20]);
+    Fulfillment::create([
+        'order_id' => $order->id, 'order_item_id' => $failed->order_item_id,
+        'provider' => 'manual', 'status' => FulfillmentStatus::Completed,
+    ]);
+    $wallet = Wallet::forUser($order->user);
+    WalletTransaction::create([
+        'wallet_id' => $wallet->id,
+        'type' => 'purchase',
+        'direction' => 'debit',
+        'amount' => 40,
+        'status' => WalletTransaction::STATUS_POSTED,
+        'reference_type' => Order::class,
+        'reference_id' => $order->id,
+    ]);
+
+    return [$failed->fresh(), $wallet];
+}
+
+test('admin can post exactly one paid share for an already failed fulfillment', function (): void {
+    [$failed, $wallet] = seedPaidFailedRefund();
+    $admin = User::factory()->create()->assignRole('admin');
+
+    Livewire::actingAs($admin)
+        ->withQueryParams(['fulfillment' => $failed->id])
+        ->test('pages::backend.fulfillments.index')
+        ->assertSee('20.00 USD')
+        ->call('confirmFailedFulfillmentRefund', $failed->id, '40.00')
+        ->assertHasErrors(['opsRefund'])
+        ->call('confirmFailedFulfillmentRefund', $failed->id, '20.00')
+        ->assertHasNoErrors(['opsRefund'])
+        ->assertSee(__('ops_refund.posted'))
+        ->assertDontSeeHtml('data-test="confirm-failed-refund"')
+        ->call('confirmFailedFulfillmentRefund', $failed->id, '20.00')
+        ->assertHasErrors(['opsRefund']);
+
+    $refund = WalletTransaction::query()->where('reference_type', Fulfillment::class)
+        ->where('reference_id', $failed->id)->sole();
+    expect((float) $refund->amount)->toBe(20.0)
+        ->and($refund->status)->toBe(WalletTransaction::STATUS_POSTED)
+        ->and((int) data_get($refund->meta, 'approved_by'))->toBe($admin->id)
+        ->and((float) $wallet->refresh()->balance)->toBe(20.0)
+        ->and($failed->order->refresh()->status)->not->toBe(OrderStatus::Refunded);
+});
+
+test('admin can approve a matching pending refund without creating another wallet transaction', function (): void {
+    [$failed, $wallet] = seedPaidFailedRefund();
+    $admin = User::factory()->create()->assignRole('admin');
+    $pending = app(\App\Actions\Orders\RefundOrderItem::class)->handle($failed, $failed->order->user_id);
+    $posted = app(\App\Actions\Refunds\RefundFailedFulfillment::class)->handle($admin, $failed->id, '20.00');
+    expect($posted->id)->toBe($pending->id)
+        ->and($posted->status)->toBe(WalletTransaction::STATUS_POSTED)
+        ->and((float) $wallet->refresh()->balance)->toBe(20.0);
+});
+
+test('failed refund blocks uncertain supplier outcome and staff without permission', function (): void {
+    [$failed, $wallet] = seedPaidFailedRefund();
+    $admin = User::factory()->create()->assignRole('admin');
+    $staff = User::factory()->create()->givePermissionTo('view_fulfillments');
+    $failed->update(['provider' => 'browser:wasim']);
+    $failed->automationRuns()->create([
+        'status' => \App\Enums\FulfillmentAutomationRunStatus::Failed,
+        'supplier_key' => 'wasim',
+        'attempt' => 1,
+        'idempotency_key' => 'ops-refund-uncertain',
+        'callback_received_at' => now(),
+        'error_code' => 'supplier_order_rejected',
+        'result_payload' => ['checkpoint' => 'purchase_rejected', 'supplier_status' => 'pending'],
+    ]);
+
+    Livewire::actingAs($admin)
+        ->withQueryParams(['fulfillment' => $failed->id])
+        ->test('pages::backend.fulfillments.index')
+        ->assertSee(__('ops_refund.supplier_review'))
+        ->assertDontSeeHtml('data-test="confirm-failed-refund"')
+        ->call('confirmFailedFulfillmentRefund', $failed->id, '20.00')
+        ->assertHasErrors(['opsRefund']);
+
+    expect(fn () => app(\App\Actions\Refunds\RefundFailedFulfillment::class)->handle($staff, $failed->id, '20.00'))
+        ->toThrow(\Illuminate\Auth\Access\AuthorizationException::class);
+    expect((float) $wallet->refresh()->balance)->toBe(0.0);
+});
+
+test('admin refund permits an exact Wasim cancellation confirmed by reconciliation', function (): void {
+    [$failed, $wallet] = seedPaidFailedRefund();
+    $admin = User::factory()->create()->assignRole('admin');
+    $failed->update(['provider' => 'browser:wasim', 'meta' => ['automation' => ['supplier_order_id' => 'W-123']]]);
+    foreach ([
+        [
+            'status' => 'succeeded', 'external_order_id' => 'W-123',
+            'result_payload' => ['checkpoint' => 'purchase_submitted', 'phase' => 'purchase'],
+        ],
+        [
+            'status' => 'failed', 'error_code' => 'supplier_order_cancelled',
+            'result_payload' => ['checkpoint' => 'reconcile_cancelled', 'supplier_order_id' => 'W-123'],
+        ],
+    ] as $i => $data) {
+        $failed->automationRuns()->create($data + [
+            'supplier_key' => 'wasim', 'attempt' => $i + 1,
+            'idempotency_key' => 'ops-refund-cancelled-'.$i, 'callback_received_at' => now(),
+        ]);
+    }
+
+    expect(app(\App\Actions\Refunds\RefundFailedFulfillment::class)->handle($admin, $failed->id, '20.00')->status)
+        ->toBe(WalletTransaction::STATUS_POSTED)
+        ->and((float) $wallet->refresh()->balance)->toBe(20.0);
+});

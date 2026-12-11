@@ -53,7 +53,7 @@
             </flux:text>
         @elseif ($unit['isRefundPosted'])
             <flux:text class="text-xs text-zinc-600 dark:text-zinc-400">
-                {{ __('messages.refund_completed') }}
+                {{ __('ops_refund.customer_posted') }}
             </flux:text>
         @elseif ($unit['isRefundRejected'])
             <flux:text class="text-xs text-zinc-600 dark:text-zinc-400">
