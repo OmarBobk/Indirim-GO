@@ -161,9 +161,7 @@ new class extends Component
 
     public function canApplyProduct(Product $product): bool
     {
-        return $product->supplier_scanned_price !== null
-            && $product->supplier_scan_error === null
-            && app(SupplierPriceScanService::class)->hasPriceDrift($product);
+        return app(SupplierPriceScanService::class)->hasReviewablePriceDifference($product);
     }
 
     public function formatEntryPrice(Product $product): string
@@ -187,6 +185,10 @@ new class extends Component
 
         if ($percent === null) {
             return '—';
+        }
+
+        if ($this->canApplyProduct($product) && abs($percent) < 0.005) {
+            return ($percent < 0 ? '↓' : '↑').' <0.01%';
         }
 
         $sign = $percent > 0 ? '+' : '';
@@ -215,7 +217,7 @@ new class extends Component
             return 'border-amber-300/60 bg-amber-50/40 dark:border-amber-800/50 dark:bg-amber-950/20';
         }
 
-        if (! app(SupplierPriceScanService::class)->hasPriceDrift($product)) {
+        if (! $this->canApplyProduct($product)) {
             return 'border-[var(--cf-border)] bg-[var(--cf-card)]';
         }
 
