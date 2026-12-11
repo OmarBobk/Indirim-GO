@@ -156,6 +156,15 @@ class SupplierPriceScanService
         return abs((float) $scanned - (float) $entry) > $this->driftTolerance();
     }
 
+    public function hasReviewablePriceDifference(Product $product): bool
+    {
+        // Match the eight decimal places stored on both Product columns.
+        return $product->supplier_scan_error === null
+            && $product->supplier_scanned_price !== null
+            && $product->entry_price !== null
+            && $product->supplier_scanned_price !== $product->entry_price;
+    }
+
     public function wasimCredentialsConfigured(): bool
     {
         $credentials = WebsiteSetting::instance()->wasimAutomationCredentialsFromDatabase();
@@ -195,7 +204,6 @@ class SupplierPriceScanService
         $query = $this->scannableProductsQuery($packageId);
 
         $drift = $this->monitorDriftExpression();
-        $tolerance = $this->driftTolerance();
 
         return match ($filter) {
             'errors' => $query->whereNotNull('supplier_scan_error'),
@@ -205,22 +213,22 @@ class SupplierPriceScanService
             'unchanged' => $query
                 ->whereNotNull('supplier_scanned_price')
                 ->whereNull('supplier_scan_error')
-                ->whereRaw("({$drift}) = 0", [$tolerance]),
+                ->whereRaw("({$drift}) = 0"),
             default => $query->where(fn (Builder $products): Builder => $products
-                ->whereRaw("({$drift}) = 1", [$tolerance])
+                ->whereRaw("({$drift}) = 1")
                 ->orWhereRaw("LENGTH(supplier_price_flag_reason) > 0")),
         };
     }
 
     private function monitorDriftExpression(): string
     {
-        // Both amounts and the threshold use the same floating-point comparison as hasPriceDrift().
+        // The admin's manual review shows every stored price change. Automated flags retain their own tolerance.
         return <<<'SQL'
             CASE
                 WHEN supplier_scanned_price IS NOT NULL
                     AND entry_price IS NOT NULL
-                    AND LENGTH(CAST(entry_price AS CHAR)) > 0
-                    AND ABS(supplier_scanned_price * 1e0 - entry_price * 1e0) > (? * 1e0)
+                    AND supplier_scan_error IS NULL
+                    AND supplier_scanned_price <> entry_price
                 THEN 1
                 ELSE 0
             END
@@ -348,7 +356,6 @@ class SupplierPriceScanService
     public function monitorStats(?int $packageId = null): array
     {
         $drift = $this->monitorDriftExpression();
-        $tolerance = $this->driftTolerance();
         $counts = $this->scannableProductsQuery($packageId)
             ->reorder()
             ->toBase()
@@ -359,7 +366,7 @@ class SupplierPriceScanService
                 SUM(CASE WHEN ({$drift}) = 1 OR LENGTH(supplier_price_flag_reason) > 0 THEN 1 ELSE 0 END) AS drifted,
                 SUM(CASE WHEN LENGTH(supplier_price_flag_reason) > 0 THEN 1 ELSE 0 END) AS flagged,
                 SUM(CASE WHEN ({$drift}) = 0 AND supplier_scanned_price IS NOT NULL AND supplier_scan_error IS NULL THEN 1 ELSE 0 END) AS unchanged
-                SQL, [$tolerance, $tolerance])
+                SQL)
             ->first();
 
         $lastScan = $this->latestCompletedScan();
