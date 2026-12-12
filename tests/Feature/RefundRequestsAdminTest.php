@@ -294,3 +294,88 @@ test('refund approval validates transaction type and direction', function () {
     expect(fn () => $action->handle($admin, $tx->id))
         ->toThrow(\Illuminate\Validation\ValidationException::class);
 });
+
+test('split fixed fulfillment refunds preserve the paid cents in any approval order', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+    $user = User::factory()->create();
+    $wallet = Wallet::forUser($user);
+    ['order' => $order, 'item' => $item, 'fulfillment' => $first] = makeRefundableItem($user);
+    $order->update(['subtotal' => '8.16', 'total' => '8.16']);
+    $item->update(['unit_price' => '0.82', 'line_total' => '8.16', 'quantity' => 10]);
+    WalletTransaction::create([
+        'wallet_id' => $wallet->id, 'type' => WalletTransactionType::Purchase,
+        'direction' => WalletTransactionDirection::Debit, 'amount' => '8.16',
+        'status' => WalletTransaction::STATUS_POSTED, 'reference_type' => Order::class,
+        'reference_id' => $order->id,
+    ]);
+
+    $units = collect([$first]);
+    foreach (range(2, 10) as $unused) {
+        $units->push(Fulfillment::create([
+            'order_id' => $order->id, 'order_item_id' => $item->id,
+            'provider' => 'manual', 'status' => FulfillmentStatus::Failed,
+        ]));
+    }
+    $request = app(RefundOrderItem::class);
+    $approve = app(ApproveRefundRequest::class);
+    $last = $units->last();
+    $stale = WalletTransaction::create([
+        'wallet_id' => $wallet->id, 'type' => WalletTransactionType::Refund,
+        'direction' => WalletTransactionDirection::Credit,
+        'status' => WalletTransaction::STATUS_PENDING, 'amount' => '0.82',
+        'reference_type' => Fulfillment::class, 'reference_id' => $last->id,
+    ]);
+
+    expect(fn () => $approve->handle($admin, $stale->id))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+    Livewire::actingAs($admin)->test('pages::backend.refunds.index')
+        ->call('approveRefund', $stale->id)
+        ->assertSet('noticeVariant', 'danger')
+        ->assertSee(__('ops_refund.exceeds_paid'));
+    expect($stale->fresh()->status)->toBe(WalletTransaction::STATUS_PENDING)
+        ->and($wallet->fresh()->balance)->toBe('0.00');
+
+    $stale->update(['status' => WalletTransaction::STATUS_REJECTED]);
+    $amounts = [];
+    foreach ($units->reverse() as $unit) {
+        $tx = $request->handle($unit, $user->id);
+        $posted = $approve->handle($admin, $tx->id);
+        expect($posted->status)->toBe(WalletTransaction::STATUS_POSTED);
+        $amounts[] = $posted->amount;
+    }
+
+    expect($amounts)->toBe([...array_fill(0, 4, '0.81'), ...array_fill(0, 6, '0.82')])
+        ->and($wallet->fresh()->balance)->toBe('8.16')
+        ->and($order->fresh()->status)->toBe(OrderStatus::Refunded);
+});
+
+test('approval cannot exceed posted debit after earlier refunds', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+    $user = User::factory()->create();
+    $wallet = Wallet::forUser($user);
+    ['order' => $order, 'item' => $item, 'fulfillment' => $failed] = makeRefundableItem($user);
+    $item->update(['line_total' => '20.00', 'quantity' => 2]);
+    $previous = Fulfillment::create([
+        'order_id' => $order->id, 'order_item_id' => $item->id,
+        'provider' => 'manual', 'status' => FulfillmentStatus::Failed,
+    ]);
+
+    WalletTransaction::create([
+        'wallet_id' => $wallet->id, 'type' => WalletTransactionType::Purchase,
+        'direction' => WalletTransactionDirection::Debit, 'amount' => '19.99',
+        'status' => WalletTransaction::STATUS_POSTED, 'reference_type' => Order::class, 'reference_id' => $order->id,
+    ]);
+    WalletTransaction::create([
+        'wallet_id' => $wallet->id, 'type' => WalletTransactionType::Refund,
+        'direction' => WalletTransactionDirection::Credit, 'amount' => '10.00',
+        'status' => WalletTransaction::STATUS_POSTED, 'reference_type' => Fulfillment::class, 'reference_id' => $previous->id,
+    ]);
+
+    $pending = app(RefundOrderItem::class)->handle($failed, $user->id);
+    expect($pending->amount)->toBe('10.00')
+        ->and(fn () => app(ApproveRefundRequest::class)->handle($admin, $pending->id))
+        ->toThrow(\Illuminate\Validation\ValidationException::class)
+        ->and($wallet->fresh()->balance)->toBe('0.00');
+});

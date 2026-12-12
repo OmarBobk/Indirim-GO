@@ -10,6 +10,7 @@ use App\Models\Fulfillment;
 use App\Models\OrderItem;
 use App\Models\WalletTransaction;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -35,7 +36,23 @@ new class extends Component
         abort_unless(auth()->user()?->can('process_refunds'), 403);
         $this->reset('noticeMessage', 'noticeVariant');
 
-        app(ApproveRefundRequest::class)->handle(auth()->user(), $transactionId);
+        try {
+            $refund = app(ApproveRefundRequest::class)->handle(auth()->user(), $transactionId);
+        } catch (ValidationException $exception) {
+            $this->noticeVariant = 'danger';
+            $this->noticeMessage = $exception->errors()['refund'][0] ?? __('messages.refund_not_allowed');
+            $this->error($this->noticeMessage);
+
+            return;
+        }
+
+        if ($refund->status !== WalletTransaction::STATUS_POSTED) {
+            $this->noticeVariant = 'danger';
+            $this->noticeMessage = __('messages.refund_not_allowed');
+            $this->error($this->noticeMessage);
+
+            return;
+        }
 
         $this->noticeVariant = 'success';
         $this->noticeMessage = __('messages.refund_approved');
