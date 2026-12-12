@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Wallet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -16,9 +17,9 @@ test('admin daily stats returns cached kpis and chart series', function () {
     Cache::flush();
 
     $user = User::factory()->create();
-    Wallet::forUser($user);
+    $wallet = Wallet::forUser($user);
 
-    Order::create([
+    $order = Order::create([
         'user_id' => $user->id,
         'order_number' => Order::temporaryOrderNumber(),
         'currency' => 'USD',
@@ -29,6 +30,12 @@ test('admin daily stats returns cached kpis and chart series', function () {
         'created_at' => now(),
     ]);
 
+    DB::table('wallet_transactions')->insert([
+        'wallet_id' => $wallet->id, 'type' => 'purchase', 'direction' => 'debit',
+        'status' => 'posted', 'amount' => '50.00', 'reference_type' => Order::class,
+        'reference_id' => $order->id, 'created_at' => now(),
+    ]);
+
     $stats = app(GetAdminDailyStats::class)->handle('today');
 
     expect($stats['range'])->toBe('today')
@@ -37,6 +44,61 @@ test('admin daily stats returns cached kpis and chart series', function () {
         ->and((float) collect($stats['kpis'])->firstWhere('key', 'revenue')['value'])->toBe(50.0)
         ->and($stats['chart']['labels'])->not->toBeEmpty()
         ->and($stats['chart']['orders'])->toBeArray();
+});
+
+test('net sales follows posted purchases and refund approval dates with the same range for card and chart', function () {
+    $this->travelTo(now()->setDate(2026, 12, 20)->setTime(12, 0));
+    $user = User::factory()->create();
+    $wallet = Wallet::forUser($user);
+
+    $makeOrder = fn (string $amount, string $paidAt, OrderStatus $status) => Order::create([
+        'user_id' => $user->id, 'order_number' => Order::temporaryOrderNumber(),
+        'currency' => 'USD', 'subtotal' => $amount, 'fee' => 0, 'total' => $amount,
+        'status' => $status, 'created_at' => '2026-12-01 00:00:00', 'paid_at' => $paidAt,
+    ]);
+    $old = $makeOrder('8.16', '2026-12-02 22:09:37', OrderStatus::Refunded);
+    $recent = $makeOrder('100.00', '2026-12-19 22:00:00', OrderStatus::Failed);
+    $tx = fn (Order $order, string $type, string $direction, string $amount, array $extra = []) => DB::table('wallet_transactions')->insert($extra + [
+        'wallet_id' => $wallet->id, 'type' => $type, 'direction' => $direction, 'amount' => $amount,
+        'status' => 'posted', 'reference_type' => Order::class, 'reference_id' => $order->id,
+        'created_at' => '2026-12-01 00:00:00',
+    ]);
+
+    $tx($old, 'purchase', 'debit', '8.16');
+    foreach (range(1, 10) as $i) {
+        $tx($old, 'refund', 'credit', '0.82', ['meta' => json_encode(['approved_at' => '2026-12-02T22:13:32+03:00'])]);
+    }
+
+    $tx($recent, 'purchase', 'debit', '100.00');
+    $tx($recent, 'refund', 'credit', '30.00', [
+        'posted_at' => '2026-12-19 23:00:00',
+        'meta' => json_encode(['approved_at' => '2026-12-19T21:15:00Z']),
+    ]);
+    $tx($recent, 'refund', 'credit', '2.50', ['posted_at' => '2026-12-20 01:00:00']);
+    $tx($recent, 'refund', 'credit', '15.00', [
+        'posted_at' => '2026-12-20 01:00:00',
+        'meta' => json_encode(['approved_at' => '2026-12-21T01:00:00+03:00']),
+    ]);
+    foreach (['pending', 'rejected'] as $status) {
+        $tx($recent, 'refund', 'credit', '70.00', ['status' => $status, 'posted_at' => '2026-12-20 02:00:00']);
+    }
+    $tx($recent, 'topup', 'credit', '50.00', ['posted_at' => '2026-12-20 02:00:00']);
+    $tx($recent, 'refund', 'credit', '1.00', ['created_at' => '2026-12-20 02:00:00']);
+
+    $stats = app(GetAdminDailyStats::class);
+    $today = $stats->handle('today');
+    $week = $stats->handle('7d');
+    $month = $stats->handle('this_month');
+    $kpi = fn (array $data) => collect($data['kpis'])->firstWhere('key', 'revenue');
+
+    expect($kpi($today)['formatted'])->toBe('−$32.50')
+        ->and($today['chart']['revenue'])->toBe([-32.5])
+        ->and($kpi($week)['value'])->toBe(67.5)
+        ->and($week['chart']['revenue'][5])->toBe(100.0)
+        ->and($week['chart']['revenue'][6])->toBe(-32.5)
+        ->and($month['chart']['labels'])->toHaveCount(20)
+        ->and($month['chart']['revenue'][1])->toBe(-0.04)
+        ->and($kpi($month)['value'])->toBe(67.46);
 });
 
 test('full admin dashboard shows daily stats panel', function () {
