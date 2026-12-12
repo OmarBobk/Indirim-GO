@@ -529,6 +529,7 @@ it('uses the fixed package chooser for the desktop customer storefront', functio
         ->assertSeeHtml('data-test="package-cart-feedback"')
         ->assertSeeHtml('data-test="package-dialog-close"')
         ->assertSee('60 UC')
+        ->assertSeeHtml('data-mobile-single-option')
         ->assertSee(__('main.storefront_order_summary'))
         ->call('openBuyNow', $product->id, true, 1, null)
         ->assertSet('showPackageProducts', false)
@@ -555,6 +556,7 @@ it('shows one chooser for mixed packages while retaining custom amounts and fixe
     ]);
     $custom = Product::factory()->for($package)->create([
         'name' => 'Custom fixture',
+        'amount_unit_label' => 'coins',
         'amount_mode' => ProductAmountMode::Custom,
         'custom_amount_min' => 1000,
         'custom_amount_max' => 5000,
@@ -571,9 +573,13 @@ it('shows one chooser for mixed packages while retaining custom amounts and fixe
         ->assertSee('Custom fixture')
         ->assertSeeHtml('data-test="desktop-fixed-package-picker"')
         ->assertSeeHtml('id="package-overlay-amount-'.$custom->id.'"')
+        ->assertSeeHtml('aria-describedby="package-overlay-quantity-limits-'.$custom->id.'"')
+        ->assertSee(__('messages.quantity').' (coins)')
         ->assertDontSeeHtml('data-test="legacy-package-list"')
         ->call('openBuyNow', $custom->id, true, 1, 1500)
         ->assertSet('buyNowRequestedAmount', 1500)
+        ->assertSeeHtml('for="buy-now-custom-quantity"')
+        ->assertSeeHtml('aria-describedby="buy-now-custom-quantity-limits"')
         ->call('backToPackageProducts')
         ->call('openBuyNow', $fixed->id, true, 3)
         ->assertSet('buyNowQuantity', 3);

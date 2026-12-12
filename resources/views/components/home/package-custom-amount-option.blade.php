@@ -44,27 +44,28 @@
     <div @class(['flex flex-col gap-3', 'lg:flex-row lg:items-start lg:gap-6' => ! $summaryLayout])>
         <div class="w-full min-w-0 max-w-xs space-y-1">
             <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400" for="package-overlay-amount-{{ $overlayPid }}">
-                {{ __('messages.amount') }}
+                {{ __('messages.quantity').(! empty($product['amount_unit_label']) ? ' ('.$product['amount_unit_label'].')' : '') }}
             </label>
             <input
                 id="package-overlay-amount-{{ $overlayPid }}"
                 type="text"
                 inputmode="numeric"
+                aria-describedby="package-overlay-quantity-limits-{{ $overlayPid }}"
                 dir="{{ $bnHtmlDir }}"
                 class="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 shadow-sm outline-none transition focus:border-(--color-accent) dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                 x-mask:dynamic="$money($input, '{{ $bnMaskDec }}', '{{ $bnMaskThousands }}', 0)"
                 x-model="amountInputStr"
             />
-            <p class="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                <bdi>{{ $product['custom_amount_min'] ?? '—' }}–{{ $product['custom_amount_max'] ?? '—' }}</bdi>
-                · {{ __('messages.custom_amount_step') }} <bdi>{{ $overlayRowStep }}</bdi>
-                @if (! empty($product['amount_unit_label']))
-                    <span class="ms-1">{{ $product['amount_unit_label'] }}</span>
+            <p id="package-overlay-quantity-limits-{{ $overlayPid }}" class="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                <bdi>{{ isset($product['custom_amount_min']) ? number_format($product['custom_amount_min'], 0, '', $bnMaskThousands) : '—' }}–{{ isset($product['custom_amount_max']) ? number_format($product['custom_amount_max'], 0, '', $bnMaskThousands) : '—' }}</bdi>
+                @if ($overlayRowStep > 1)
+                    · {{ __('messages.custom_amount_step') }} <bdi>{{ number_format($overlayRowStep, 0, '', $bnMaskThousands) }}</bdi>
                 @endif
             </p>
         </div>
         @if(\App\Models\WebsiteSetting::getPricesVisible())
             <div
+                data-mobile-quote
                 class="flex w-full min-w-0 flex-1 gap-3 rounded-xl border px-4 py-3 transition-[box-shadow,border-color,background-color] duration-200 lg:max-w-sm"
                 x-bind:class="{
                     'border-zinc-200 bg-zinc-50/80 dark:border-zinc-700 dark:bg-zinc-800/50': estimateCardEmphasis === 'neutral' || estimateCardEmphasis === 'success',
@@ -88,8 +89,8 @@
                 >
                     <flux:icon icon="exclamation-circle" class="size-5 text-red-600 dark:text-red-400" />
                 </span>
-                <div class="min-w-0 flex-1 space-y-3">
-                    <div>
+                <div class="min-w-0 flex-1 space-y-3" data-mobile-quote-values>
+                    <div data-mobile-quote-line>
                         <div
                             class="text-[10px] font-semibold uppercase tracking-wide"
                             x-bind:class="{
@@ -116,7 +117,7 @@
                             >—</span>
                         </div>
                     </div>
-                    <div>
+                    <div data-mobile-quote-total data-mobile-quote-line>
                         <div
                             class="text-[10px] font-semibold uppercase tracking-wide"
                             x-bind:class="{
@@ -150,6 +151,7 @@
                         </div>
                     </div>
                     <p
+                        data-mobile-quote-note
                         class="text-[10px] leading-relaxed"
                         x-bind:class="{
                             'text-zinc-500 dark:text-zinc-400': estimateCardEmphasis === 'neutral' || estimateCardEmphasis === 'success',

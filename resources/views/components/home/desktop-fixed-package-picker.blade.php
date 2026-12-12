@@ -19,6 +19,7 @@
     x-init="$watch('selectedIndex', () => qty = 1)"
 >
     <section class="customer-store-picker-panel min-w-0 rounded-xl border border-zinc-200 bg-white p-3 sm:p-4 dark:border-zinc-700 dark:bg-zinc-900"
+             @if (count($products) === 1) data-mobile-single-option @endif
              aria-labelledby="desktop-package-options">
         <h2 id="desktop-package-options" class="customer-store-panel-title mb-3 text-lg font-bold">{{ __('main.storefront_choose_package') }}</h2>
         <fieldset class="customer-store-picker-options grid gap-2">
@@ -44,8 +45,10 @@
     </section>
 
     <section class="customer-store-picker-panel customer-store-picker-summary h-fit rounded-xl border border-zinc-200 bg-white p-3 sm:p-4 dark:border-zinc-700 dark:bg-zinc-900"
+             data-mobile-summary
+             @if (count($products) > 1) x-bind:data-mobile-fixed-summary="isCustom ? 'false' : 'true'" @endif
              aria-labelledby="desktop-order-summary">
-        <h2 id="desktop-order-summary" class="customer-store-panel-title mb-3 text-lg font-bold">{{ __('main.storefront_order_summary') }}</h2>
+        <h2 id="desktop-order-summary" data-mobile-summary-heading class="customer-store-panel-title mb-3 text-lg font-bold">{{ __('main.storefront_order_summary') }}</h2>
         <div class="space-y-3" aria-live="polite">
             <p class="font-semibold" dir="auto" x-text="selected.name">{{ $products[0]['name'] }}</p>
             @if ($pricesVisible)
