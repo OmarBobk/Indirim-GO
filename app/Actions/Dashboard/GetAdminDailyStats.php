@@ -11,6 +11,7 @@ use App\Models\Fulfillment;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\TopupRequest;
+use App\Support\LedgerMoney;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -20,6 +21,8 @@ class GetAdminDailyStats
     public const CACHE_TTL_SECONDS = 60;
 
     public const FULFILLMENT_SLA_MINUTES = 30;
+
+    public function __construct(private GetNetSalesByDay $netSales) {}
 
     /**
      * @return array{
@@ -48,7 +51,7 @@ class GetAdminDailyStats
 
     private function cacheKey(string $range): string
     {
-        return 'admin_daily_stats_v1_'.$range;
+        return 'admin_daily_stats_v2_'.$range;
     }
 
     /**
@@ -74,7 +77,8 @@ class GetAdminDailyStats
             ->whereIn('status', $paidStatuses);
 
         $ordersCount = (int) (clone $ordersQuery)->count();
-        $revenue = (float) (clone $ordersQuery)->sum('total');
+        $netSales = $this->netSales->handle($start, $end);
+        $revenue = (float) array_reduce($netSales, LedgerMoney::add(...), LedgerMoney::ZERO);
 
         $completedFulfillments = Fulfillment::query()
             ->where('status', FulfillmentStatus::Completed)
@@ -127,7 +131,7 @@ class GetAdminDailyStats
                     'key' => 'revenue',
                     'label' => __('messages.admin_stats_revenue'),
                     'value' => $revenue,
-                    'formatted' => $currencySymbol.number_format($revenue, 2),
+                    'formatted' => ($revenue < 0 ? '−' : '').$currencySymbol.number_format(abs($revenue), 2),
                     'hint' => __('messages.admin_stats_revenue_hint'),
                 ],
                 [
@@ -164,7 +168,7 @@ class GetAdminDailyStats
                     ]),
                 ],
             ],
-            'chart' => $this->buildChartSeries($start, $end, $paidStatuses),
+            'chart' => $this->buildChartSeries($start, $end, $paidStatuses, $netSales),
         ];
     }
 
@@ -203,17 +207,18 @@ class GetAdminDailyStats
 
     /**
      * @param  list<OrderStatus>  $paidStatuses
+     * @param  array<string, string>  $netSales
      * @return array{labels: list<string>, orders: list<int>, revenue: list<float>}
      */
-    private function buildChartSeries(CarbonInterface $start, CarbonInterface $end, array $paidStatuses): array
+    private function buildChartSeries(CarbonInterface $start, CarbonInterface $end, array $paidStatuses, array $netSales): array
     {
         $start = Carbon::instance($start);
         $end = Carbon::instance($end);
-        $days = min(14, max(1, $start->copy()->startOfDay()->diffInDays($end->copy()->startOfDay()) + 1));
-        $chartStart = $end->copy()->startOfDay()->subDays($days - 1);
+        $chartStart = $start->copy()->startOfDay();
+        $days = (int) $chartStart->diffInDays($end->copy()->startOfDay()) + 1;
 
         $ordersByDay = Order::query()
-            ->selectRaw('DATE(created_at) as day, COUNT(*) as orders_count, COALESCE(SUM(total), 0) as revenue_total')
+            ->selectRaw('DATE(created_at) as day, COUNT(*) as orders_count')
             ->whereBetween('created_at', [$chartStart, $end])
             ->whereIn('status', $paidStatuses)
             ->groupBy('day')
@@ -232,7 +237,7 @@ class GetAdminDailyStats
 
             $labels[] = $day->format('M j');
             $orders[] = (int) ($row->orders_count ?? 0);
-            $revenue[] = round((float) ($row->revenue_total ?? 0), 2);
+            $revenue[] = (float) ($netSales[$key] ?? LedgerMoney::ZERO);
         }
 
         return [

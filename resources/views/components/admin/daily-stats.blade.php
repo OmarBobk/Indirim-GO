@@ -6,7 +6,10 @@
 @php
     $chart = $stats['chart'] ?? ['labels' => [], 'orders' => [], 'revenue' => []];
     $maxOrders = max(1, ...($chart['orders'] ?: [1]));
-    $maxRevenue = max(1.0, ...($chart['revenue'] ?: [1.0]));
+    $maxRevenue = max(0.0, ...($chart['revenue'] ?: [0.0]));
+    $minRevenue = min(0.0, ...($chart['revenue'] ?: [0.0]));
+    $revenueScale = max(0.01, $maxRevenue - $minRevenue);
+    $zeroLine = $minRevenue < 0 ? max(1, min(111, (int) round($maxRevenue / $revenueScale * 112))) : 111;
     $barCount = count($chart['labels'] ?? []);
     $chartNeedsScroll = $barCount > 14;
     $ranges = [
@@ -96,14 +99,21 @@
                         @foreach ($chart['labels'] as $index => $label)
                             @php
                                 $revenue = (float) ($chart['revenue'][$index] ?? 0);
-                                $revenueHeight = max(12, (int) round(($revenue / $maxRevenue) * 112));
+                                $revenueHeight = (int) round(abs($revenue) / $revenueScale * 112);
+                                $revenueHeight = $revenue === 0.0 ? 0 : max(1, min($revenue < 0 ? 112 - $zeroLine : $zeroLine, $revenueHeight));
+                                $revenueLabel = ($revenue < 0 ? '−' : '').config('billing.currency_symbol', '$').number_format(abs($revenue), 2);
                             @endphp
                             <div class="cf-chart-column" wire:key="chart-revenue-{{ $index }}">
-                                <span class="max-w-full truncate text-[10px] font-semibold tabular-nums text-[var(--cf-muted-foreground)] sm:text-[11px]">{{ config('billing.currency_symbol', '$') }}{{ number_format($revenue, 0) }}</span>
-                                <div
-                                    class="cf-chart-bar cf-chart-bar--revenue"
-                                    style="height: {{ $revenueHeight }}px"
-                                ></div>
+                                <span title="{{ $revenueLabel }}" class="max-w-full truncate text-[10px] font-semibold tabular-nums text-[var(--cf-muted-foreground)] sm:text-[11px]">{{ $revenueLabel }}</span>
+                                <div aria-hidden="true" style="height:112px; position:relative; width:100%; max-width:3rem">
+                                    <div style="position:absolute; top:{{ $zeroLine }}px; width:100%; border-top:1px solid var(--cf-muted-foreground)"></div>
+                                    @if ($revenueHeight > 0)
+                                        <div
+                                            class="cf-chart-bar{{ $revenue >= 0 ? ' cf-chart-bar--revenue' : '' }}"
+                                            style="position:absolute; top:{{ $revenue < 0 ? $zeroLine : $zeroLine - $revenueHeight }}px; height:{{ $revenueHeight }}px; {{ $revenue < 0 ? 'background:#ef4444; border-radius:0.125rem 0.125rem 0.5rem 0.5rem' : '' }}"
+                                        ></div>
+                                    @endif
+                                </div>
                                 <span class="max-w-full truncate text-[9px] font-medium text-[var(--cf-muted-foreground)] sm:text-[10px]">{{ $label }}</span>
                             </div>
                         @endforeach
