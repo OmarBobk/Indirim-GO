@@ -10,5 +10,6 @@ return [
     'existing_request' => 'There is already a refund for this order or order line. Review it in Refund Requests.',
     'unavailable' => 'No eligible wallet payment was found for this fulfillment.',
     'changed' => 'The refund amount changed. Check the current amount and confirm again.',
+    'exceeds_paid' => 'This request exceeds the refundable amount. Review it before approving.',
     'customer_posted' => 'The refund was returned to your wallet.',
 ];

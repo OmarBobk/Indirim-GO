@@ -22,6 +22,7 @@ use App\Services\NotificationRecipientService;
 use App\Services\SystemEventService;
 use App\Support\AdminOpsBroadcaster;
 use App\Support\CustomerActivityBroadcaster;
+use App\Support\LedgerMoney;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -98,9 +99,9 @@ class RefundOrderItem
                     ->firstOrFail();
             }
 
-            $refundAmount = $this->refundAmountForFulfillment($lockedItem);
+            $refundAmount = $this->refundAmountForFulfillment($lockedItem, $lockedFulfillment);
 
-            if ($refundAmount <= 0) {
+            if (LedgerMoney::compare($refundAmount, LedgerMoney::ZERO) <= 0) {
                 throw ValidationException::withMessages([
                     'order_item' => __('messages.refund_not_allowed'),
                 ]);
@@ -215,29 +216,29 @@ class RefundOrderItem
         });
     }
 
-    /**
-     * Custom-amount lines store a per-custom-unit price that often rounds to 0.00 at 2dp; the paid total is line_total.
-     * Fixed lines with quantity > 1 use one fulfillment per unit, so refund one unit's share (unit_price, or line_total / qty fallback).
-     */
-    public function refundAmountForFulfillment(OrderItem $item): float
+    public function refundAmountForFulfillment(OrderItem $item, Fulfillment $fulfillment): string
     {
-        $mode = $item->amount_mode ?? ProductAmountMode::Fixed;
-        $lineTotal = (float) $item->line_total;
-        $unitPrice = (float) $item->unit_price;
+        if ((int) $fulfillment->order_item_id !== (int) $item->id) {
+            return LedgerMoney::ZERO;
+        }
+
+        $lineTotal = LedgerMoney::normalize((string) $item->line_total);
+        if (($item->amount_mode ?? ProductAmountMode::Fixed) === ProductAmountMode::Custom) {
+            return $lineTotal;
+        }
+
         $quantity = max(1, (int) $item->quantity);
+        $position = Fulfillment::query()->where('order_item_id', $item->id)
+            ->where('id', '<', $fulfillment->id)->count();
 
-        if ($mode === ProductAmountMode::Custom) {
-            return round($lineTotal, 2);
+        if ($position >= $quantity) {
+            return LedgerMoney::ZERO;
         }
 
-        if ($unitPrice > 0) {
-            return round($unitPrice, 2);
-        }
+        // A stable share per unit, independent of the order in which refunds are approved.
+        $lineCents = (int) bcmul($lineTotal, '100', 0);
+        $unitCents = intdiv($lineCents, $quantity) + ($position < $lineCents % $quantity ? 1 : 0);
 
-        if ($lineTotal > 0) {
-            return round($lineTotal / $quantity, 2);
-        }
-
-        return 0.0;
+        return bcdiv((string) $unitCents, '100', 2);
     }
 }

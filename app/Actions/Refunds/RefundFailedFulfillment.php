@@ -119,14 +119,14 @@ final class RefundFailedFulfillment
                         ->whereIn('reference_id', OrderItem::query()->select('id')->where('order_id', $order->id)));
             })->sum('amount');
 
-        $expected = $this->request->refundAmountForFulfillment($item);
+        $expected = $this->request->refundAmountForFulfillment($item, $fulfillment);
         $cents = static fn ($amount): int => (int) round((float) $amount * 100);
         if ($cents($expected) <= 0 || $cents($expected) + $cents($refunded) > $cents($paid)
             || ($current !== null && $cents($current->amount) !== $cents($expected))) {
             return ['state' => 'unavailable', 'amount' => null];
         }
 
-        return ['state' => 'available', 'amount' => number_format($expected, 2, '.', '')];
+        return ['state' => 'available', 'amount' => $expected];
     }
 
     private function hasSafeSupplierOutcome(Fulfillment $fulfillment): bool
