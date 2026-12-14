@@ -352,7 +352,7 @@ new class extends Component
                 $this->buyNowLineFinalPrice = null;
                 $this->buyNowFinalPerUnitRate = null;
                 $this->buyNowPriceError = collect($exception->errors())->flatten()->first()
-                    ?? __('messages.invalid_value', ['field' => __('messages.amount')]);
+                    ?? __('messages.invalid_value', ['field' => __('messages.quantity')]);
             } catch (\InvalidArgumentException $exception) {
                 $this->buyNowLineFinalPrice = null;
                 $this->buyNowFinalPerUnitRate = null;
@@ -498,7 +498,7 @@ new class extends Component
             $this->buyNowLineFinalPrice = null;
             $this->buyNowFinalPerUnitRate = null;
             $this->buyNowPriceError = collect($exception->errors())->flatten()->first()
-                ?? __('messages.invalid_value', ['field' => __('messages.amount')]);
+                ?? __('messages.invalid_value', ['field' => __('messages.quantity')]);
         } catch (\InvalidArgumentException $exception) {
             $this->buyNowLineFinalPrice = null;
             $this->buyNowFinalPerUnitRate = null;
@@ -610,7 +610,7 @@ new class extends Component
                 $this->syncBuyNowRequestedAmountFromInputString();
             }
             if ($this->buyNowCustomAmountStep > 1 && $this->buyNowRequestedAmount % $this->buyNowCustomAmountStep !== 0) {
-                $this->addError('buyNowRequestedAmount', __('messages.invalid_value', ['field' => __('messages.amount')]));
+                $this->addError('buyNowRequestedAmount', __('messages.invalid_value', ['field' => __('messages.quantity')]));
                 return;
             }
         } else {
@@ -792,7 +792,7 @@ new class extends Component
     {
         $attributes = [
             'buyNowQuantity' => __('messages.quantity'),
-            'buyNowRequestedAmount' => __('messages.amount'),
+            'buyNowRequestedAmount' => __('messages.quantity'),
         ];
 
         foreach ($this->buyNowRequirementsAttributes as $key => $label) {
@@ -1058,7 +1058,7 @@ new class extends Component
                     'final' => null,
                     'per_unit' => null,
                     'error' => $exception instanceof ValidationException
-                        ? (collect($exception->errors())->flatten()->first() ?? __('messages.invalid_value', ['field' => __('messages.amount')]))
+                        ? (collect($exception->errors())->flatten()->first() ?? __('messages.invalid_value', ['field' => __('messages.quantity')]))
                         : __('messages.invalid_value', ['field' => __('messages.entry_price')]),
                 ];
             }
@@ -1112,7 +1112,23 @@ new class extends Component
         selection: null,
         fetching: false,
         phase: 'loading',
+        scrollPosition: null,
+        scrollFrame: null,
         init() {
+            this.mobilePurchaseMedia = window.matchMedia('(max-width: 47.99rem)');
+            this.refreshPurchaseViewport = () => {
+                if (this.scrollFrame !== null) cancelAnimationFrame(this.scrollFrame);
+                this.scrollFrame = requestAnimationFrame(() => {
+                    this.scrollFrame = null;
+                    this.syncPurchaseViewport();
+                });
+            };
+            this.purchaseDialogObserver = new MutationObserver(this.refreshPurchaseViewport);
+            this.purchaseDialogObserver.observe(this.$el, { subtree: true, attributes: true, attributeFilter: ['open'] });
+            this.mobilePurchaseMedia.addEventListener('change', this.refreshPurchaseViewport);
+            window.visualViewport?.addEventListener('resize', this.refreshPurchaseViewport);
+            window.visualViewport?.addEventListener('scroll', this.refreshPurchaseViewport);
+            this.refreshPurchaseViewport();
             const wire = this.$wire;
             this.stopIntercepting = wire.$intercept('preparePackageOverlay', ({ onError }) => {
                 onError(({ response, preventDefault }) => {
@@ -1126,6 +1142,44 @@ new class extends Component
         },
         destroy() {
             this.stopIntercepting?.();
+            this.purchaseDialogObserver?.disconnect();
+            this.mobilePurchaseMedia?.removeEventListener('change', this.refreshPurchaseViewport);
+            window.visualViewport?.removeEventListener('resize', this.refreshPurchaseViewport);
+            window.visualViewport?.removeEventListener('scroll', this.refreshPurchaseViewport);
+            if (this.scrollFrame !== null) cancelAnimationFrame(this.scrollFrame);
+            this.releasePurchaseViewport();
+        },
+        syncPurchaseViewport() {
+            const active = this.$el.querySelector('dialog[data-mobile-package-pending][open], ui-modal[data-mobile-purchase] > dialog[open]');
+            if (!active || !this.mobilePurchaseMedia.matches) {
+                this.releasePurchaseViewport();
+                return;
+            }
+
+            if (this.scrollPosition === null) {
+                this.scrollPosition = { x: window.scrollX, y: window.scrollY };
+                const root = document.documentElement;
+                root.style.setProperty('--storefront-purchase-page-top', -this.scrollPosition.y + 'px');
+                root.setAttribute('data-storefront-purchase-locked', '');
+            }
+
+            const viewport = window.visualViewport;
+            if (!viewport || Math.abs(viewport.scale - 1) > 0.02) return;
+            this.$el.style.setProperty('--storefront-purchase-height', viewport.height + 'px');
+            this.$el.style.setProperty('--storefront-purchase-top', viewport.offsetTop + 'px');
+            this.$el.toggleAttribute('data-storefront-purchase-keyboard', document.documentElement.clientHeight - viewport.height > 90);
+        },
+        releasePurchaseViewport() {
+            if (this.scrollPosition === null) return;
+            const root = document.documentElement;
+            const { x, y } = this.scrollPosition;
+            this.scrollPosition = null;
+            root.removeAttribute('data-storefront-purchase-locked');
+            root.style.removeProperty('--storefront-purchase-page-top');
+            this.$el.removeAttribute('data-storefront-purchase-keyboard');
+            this.$el.style.removeProperty('--storefront-purchase-height');
+            this.$el.style.removeProperty('--storefront-purchase-top');
+            window.scrollTo({ left: x, top: y, behavior: 'instant' });
         },
         updatePackageUrl(id) {
             const url = new URL(window.location.href);
@@ -1187,8 +1241,10 @@ new class extends Component
     }"
     x-on:open-package-overlay.window="openPackage($event.detail)"
 >
+    @include('components.home.mobile-purchase-styles')
     <dialog
         wire:ignore
+        data-mobile-package-pending
         x-ref="packagePending"
         x-on:close="dismissPackage()"
         x-on:cancel.prevent="$refs.packagePending.close(); dismissPackage()"
@@ -1214,7 +1270,7 @@ new class extends Component
     </dialog>
 
 <flux:modal
-
+    data-mobile-purchase
     wire:model.self="showBuyNowModal"
     variant="floating"
     :closable="false"
@@ -1262,6 +1318,7 @@ new class extends Component
     --}}
     <div
         class="relative"
+        data-mobile-purchase-content
         x-data
         x-on:open-buy-now.window="$wire.openBuyNow($event.detail.productId, false, $event.detail.quantity === undefined ? null : $event.detail.quantity)"
     >
@@ -1451,8 +1508,8 @@ new class extends Component
             </div>{{-- package products shell --}}
         @else
             {{-- Buy Now form: scroll body + sticky thumb-zone pay bar --}}
-            <div class="flex max-h-[min(78vh,40rem)] flex-col" data-test="buy-now-form">
-            <div class="min-h-0 flex-1 space-y-4 overflow-y-auto pe-0.5">
+            <div class="flex max-h-[min(78vh,40rem)] flex-col" data-test="buy-now-form" data-mobile-checkout-form>
+            <div class="min-h-0 flex-1 space-y-4 overflow-y-auto pe-0.5" data-mobile-checkout-scroll>
             <flux:heading size="sm" class="text-zinc-900 dark:text-zinc-100">
                 {{ __('main.buy_now') }}
             </flux:heading>
@@ -1527,12 +1584,15 @@ new class extends Component
                     <div class="contents">
                         <div class="space-y-1">
                             <flux:field>
-                                <flux:label>{{ __('messages.amount') }}</flux:label>
+                                <label class="block text-sm font-medium" for="buy-now-custom-quantity">
+                                    {{ __('messages.quantity').($buyNowAmountUnitLabel ? ' ('.$buyNowAmountUnitLabel.')' : '') }}
+                                </label>
                                 <input
+                                    id="buy-now-custom-quantity"
                                     type="text"
-                                    step="500"
                                     inputmode="numeric"
                                     dir="{{ $bnHtmlDir }}"
+                                    aria-describedby="buy-now-custom-quantity-limits"
                                     name="buyNowRequestedAmountDisplay"
                                     autocomplete="off"
                                     x-mask:dynamic="$money($input, '{{ $bnMaskDec }}', '{{ $bnMaskThousands }}', 0)"
@@ -1540,10 +1600,10 @@ new class extends Component
                                     class="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 shadow-xs tabular-nums outline-none transition focus:border-(--color-accent) dark:border-white/10 dark:bg-white/10 dark:text-zinc-300 dark:shadow-none"
                                 />
                             </flux:field>
-                            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">
-                                {{ ($buyNowCustomAmountMin ?? '-') . ' - ' . ($buyNowCustomAmountMax ?? '-') . ' (' . $buyNowCustomAmountStep . ' step)' }}
-                                @if ($buyNowAmountUnitLabel)
-                                    {{ $buyNowAmountUnitLabel }}
+                            <p id="buy-now-custom-quantity-limits" class="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                <bdi>{{ $buyNowCustomAmountMin !== null ? number_format($buyNowCustomAmountMin, 0, '', $bnMaskThousands) : '—' }}–{{ $buyNowCustomAmountMax !== null ? number_format($buyNowCustomAmountMax, 0, '', $bnMaskThousands) : '—' }}</bdi>
+                                @if ($bnEstimateStep > 1)
+                                    · {{ __('messages.custom_amount_step') }} <bdi>{{ number_format($bnEstimateStep, 0, '', $bnMaskThousands) }}</bdi>
                                 @endif
                             </p>
                         </div>
