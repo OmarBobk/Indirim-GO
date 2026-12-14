@@ -97,8 +97,9 @@ final class CustomerOrderDetailPresenter
                 'packageName' => $item->package?->name,
                 'quantity' => (int) $item->quantity,
                 'customAmount' => $this->customAmount($item),
+                'unitPriceLabel' => $this->unitPriceLabel($item),
                 'formattedUnitPrice' => $this->pricesVisible
-                    ? $this->formatAmount($item->unit_price, (string) $order->currency)
+                    ? $this->formatUnitPrice($item, (string) $order->currency)
                     : null,
                 'formattedLineTotal' => $this->pricesVisible
                     ? $this->formatAmount($item->line_total, (string) $order->currency)
@@ -332,6 +333,36 @@ final class CustomerOrderDetailPresenter
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    private function unitPriceLabel(OrderItem $item): string
+    {
+        $unit = strtolower(trim((string) $item->amount_unit_label));
+        $isCoin = in_array($unit, ['coin', 'coins', 'كوين', 'كوينز', 'كوينات', 'كوينس', 'الكوين', 'الكوينز'], true);
+
+        return ($item->amount_mode === ProductAmountMode::Custom && $isCoin)
+            ? __('order_details.price_per_coin')
+            : __('messages.unit_price');
+    }
+
+    private function formatUnitPrice(OrderItem $item, string $currency): ?string
+    {
+        if ($item->amount_mode !== ProductAmountMode::Custom) {
+            return $this->formatAmount($item->unit_price, $currency);
+        }
+
+        $units = (int) $item->requested_amount;
+        if ($units <= 0 || $item->line_total === null) {
+            return null;
+        }
+
+        // The rounded unit_price cannot recover the historical custom price.
+        $rate = bcdiv($item->line_total, (string) $units, 8);
+        if (bccomp($rate, '0', 8) === 0 && bccomp($item->line_total, '0', 2) > 0) {
+            return '< '.$this->money->formatRecordedUnitRate('0.00000001', $currency);
+        }
+
+        return $this->money->formatRecordedUnitRate($rate, $currency);
     }
 
     /**
