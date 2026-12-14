@@ -269,7 +269,7 @@ it('collapses multiple actionable fulfillments into one order-level activity ite
         ->toContain('fulfillment:'.$second->id);
 });
 
-it('dedupes matching topup notification against action item and keeps unread count truthful', function (): void {
+it('keeps a topup notice in chronological history and its unresolved action in the separate tab', function (): void {
     $user = User::factory()->create();
     $topup = makeRejectedTopup($user);
 
@@ -288,23 +288,37 @@ it('dedupes matching topup notification against action item and keeps unread cou
         'read_at' => null,
     ]);
 
-    $result = app(GetCustomerActivity::class)->handle($user, filter: 'all');
+    $generatedOn = now()->subDays(2);
+    $notification->forceFill(['created_at' => $generatedOn])->save();
+    $newer = $notification->replicate(['id']);
+    $newer->forceFill([
+        'id' => (string) Str::uuid(),
+        'type' => 'App\\Notifications\\LegacyCustomerNotice',
+        'data' => ['title' => 'Newer notice'],
+        'created_at' => now(),
+    ])->save();
 
-    expect($result->actionRequiredSummary)->toHaveCount(1)
-        ->and($result->actionRequiredSummary[0]->dedupeKey)->toBe('topup:'.$topup->id)
-        ->and($result->actionRequiredSummary[0]->isUnread)->toBeFalse()
-        ->and($result->actionRequiredSummary[0]->secondaryMeta['twin_notification_id'] ?? null)->toBe($notification->id)
-        ->and(collect($result->items)->pluck('title'))->not->toContain('Rejected notice')
-        ->and($result->unreadCount)->toBe(1);
+    $result = app(GetCustomerActivity::class)->handle($user, filter: 'all');
+    $actions = app(GetCustomerActivity::class)->handle($user, filter: 'action_required');
+
+    expect($result->actionRequiredSummary)->toBe([])
+        ->and(collect($result->items)->pluck('title')->all())->toBe(['Newer notice', 'Rejected notice'])
+        ->and($result->unreadCount)->toBe(2)
+        ->and($actions->items)->toHaveCount(1)
+        ->and($actions->items[0]->dedupeKey)->toBe('topup:'.$topup->id)
+        ->and($actions->items[0]->isUnread)->toBeTrue()
+        ->and($actions->items[0]->secondaryMeta['twin_notification_id'] ?? null)->toBe($notification->id);
 
     $notification->markAsRead();
-    $afterRead = app(GetCustomerActivity::class)->handle($user, filter: 'all');
+    $afterRead = app(GetCustomerActivity::class)->handle($user, filter: 'action_required');
 
-    expect($afterRead->actionRequiredSummary)->toHaveCount(1)
-        ->and($afterRead->unreadCount)->toBe(0);
+    expect($afterRead->items)->toHaveCount(1)
+        ->and($afterRead->items[0]->requiresAction)->toBeTrue()
+        ->and($afterRead->items[0]->isUnread)->toBeFalse()
+        ->and($afterRead->unreadCount)->toBe(1);
 });
 
-it('dedupes fulfillment failed notification with order action item', function (): void {
+it('keeps the fulfillment-failure notice visible in All', function (): void {
     $user = User::factory()->create();
     $failed = makeFailedOrderForActivity($user);
 
@@ -325,8 +339,8 @@ it('dedupes fulfillment failed notification with order action item', function ()
 
     $result = app(GetCustomerActivity::class)->handle($user);
 
-    expect($result->actionRequiredSummary)->toHaveCount(1)
-        ->and(collect($result->items)->pluck('title'))->not->toContain('Delivery failed notice');
+    expect($result->actionRequiredSummary)->toBe([])
+        ->and(collect($result->items)->pluck('title'))->toContain('Delivery failed notice');
 });
 
 it('filters action required and excludes action-only from unread', function (): void {
@@ -351,15 +365,14 @@ it('filters action required and excludes action-only from unread', function (): 
         ->and($unread->actionRequiredSummary)->toBe([]);
 });
 
-it('shows action required summary on the activity page without duplicating feed cards', function (): void {
+it('shows pending action cards only in the action required tab', function (): void {
     $user = User::factory()->create();
     makeRejectedTopup($user);
 
     Livewire::actingAs($user)
         ->test('pages::frontend.activity')
-        ->assertSee(__('messages.activity_action_required_section_title'))
-        ->assertSee(__('messages.activity_action_topup_rejected_title'))
-        ->assertSee('data-test="activity-action-required-section"', false)
+        ->assertDontSee(__('messages.activity_action_topup_rejected_title'))
+        ->assertDontSee('data-test="activity-action-required-section"', false)
         ->call('setFilter', 'action_required')
         ->assertDontSee('data-test="activity-action-required-section"', false)
         ->assertSee(__('messages.activity_action_topup_rejected_title'));
@@ -384,7 +397,7 @@ it('keeps action required query growth bounded', function (): void {
     DB::flushQueryLog();
     DB::enableQueryLog();
 
-    app(GetCustomerActivity::class)->handle($user);
+    app(GetCustomerActivity::class)->handle($user, filter: 'action_required');
 
     $count = count(DB::getQueryLog());
     DB::disableQueryLog();

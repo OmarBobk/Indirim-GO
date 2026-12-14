@@ -18,10 +18,8 @@ use App\Support\Activity\TopupActionRequiredReader;
  * Customer Activity read-model: notifications + capped action-required domain readers.
  *
  * Pagination (v1):
- * - all / unread: notification SQL pagination remains the spine; action items are capped
- *   and surfaced in a summary (All only). Matching notification rows are suppressed from
- *   the chronological page when an action-required twin exists.
- * - action_required: in-memory pagination over the capped merged action-required set.
+ * - all / unread: chronological SQL pagination over notifications, with no pinned items.
+ * - action_required: in-memory pagination over capped unresolved tasks and their notification twins.
  * A multi-source cursor would be needed only if unresolved volume exceeds reader caps.
  */
 final class GetCustomerActivity
@@ -46,24 +44,17 @@ final class GetCustomerActivity
         $perPage = max(1, min(50, $perPage));
         $page = max(1, $page);
 
-        $actionItems = [];
-        $sortedActionable = [];
-        $summary = [];
-
-        if ($filter !== 'unread') {
-            $actionItems = $this->loadActionItems($user, $categoryEnum);
-            $recentNotifications = $this->notificationReader->recent($user);
-            $actionItems = $this->merger->withNotificationTwins($actionItems, $recentNotifications);
-
-            $actionable = array_values(array_filter(
-                $actionItems,
-                static fn (CustomerActivityDTO $item): bool => $item->requiresAction
-            ));
-            $sortedActionable = $this->merger->sortActionRequired($actionable);
-            $summary = $filter === 'all' ? $this->merger->summary($sortedActionable) : [];
-        }
-
         if ($filter === 'action_required') {
+            $actionItems = $this->merger->withNotificationTwins(
+                $this->loadActionItems($user, $categoryEnum),
+                $this->notificationReader->recent($user),
+            );
+
+            $sortedActionable = $this->merger->sortActionRequired(array_values(array_filter(
+                $actionItems,
+                static fn (CustomerActivityDTO $item): bool => $item->requiresAction,
+            )));
+
             return $this->paginateList(
                 items: $sortedActionable,
                 unreadCount: $this->notificationReader->unreadCount($user),
@@ -83,14 +74,8 @@ final class GetCustomerActivity
             page: $page,
         );
 
-        $feed = array_values($paginator->items());
-
-        if ($filter === 'all') {
-            $feed = $this->merger->suppressNotificationTwins($feed, $sortedActionable);
-        }
-
         return new CustomerActivityResult(
-            items: $feed,
+            items: array_values($paginator->items()),
             currentPage: $paginator->currentPage(),
             perPage: $paginator->perPage(),
             total: $paginator->total(),
@@ -98,9 +83,6 @@ final class GetCustomerActivity
             unreadCount: $this->notificationReader->unreadCount($user),
             filter: $filter,
             category: $categoryEnum?->value,
-            actionRequiredSummary: $summary,
-            actionRequiredTotal: count($sortedActionable),
-            hasMoreActionRequired: count($sortedActionable) > CustomerActivityMerger::SUMMARY_LIMIT,
         );
     }
 
