@@ -32,6 +32,15 @@ final class FrontendMoney
         return $this->formatCurrency($normalizedAmount, $normalizedCurrency, $minFraction, $maxFraction);
     }
 
+    /** Format a historical per-unit rate in its recorded currency, without applying today's FX. */
+    public function formatRecordedUnitRate(string $amount, string $currency): string
+    {
+        $fraction = explode('.', $amount, 2)[1] ?? '';
+        $decimals = max(2, min(8, strlen(rtrim($fraction, '0'))));
+
+        return $this->formatCurrency((float) $amount, strtoupper($currency), 2, $decimals);
+    }
+
     /**
      * Presentation-only display envelope for a USD ledger amount.
      * Uses the same conversion rules as {@see format()}; never invents rates.
