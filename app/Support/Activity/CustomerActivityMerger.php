@@ -154,7 +154,7 @@ final class CustomerActivityMerger
             description: $action->description,
             occurredAt: $action->occurredAt,
             readAt: $notification->readAt,
-            isUnread: false,
+            isUnread: $notification->isUnread,
             requiresAction: $action->requiresAction,
             actionLabel: $action->actionLabel,
             destination: $action->destination,

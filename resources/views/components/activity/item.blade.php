@@ -84,15 +84,32 @@
         </div>
 
         <div class="customer-activity-actions flex flex-wrap items-center gap-1 empty:hidden">
-            @if ($hasCta && $notificationId)
+            @if ($hasCta && $notificationId && $isUnread)
                 <flux:button
                     size="sm"
                     class="customer-workspace-back min-h-11 whitespace-normal text-start"
                     variant="ghost"
                     icon="arrow-top-right-on-square"
                     :href="$href"
-                    wire:navigate
-                    wire:click="markAsRead('{{ $notificationId }}')"
+                    :data-notification-id="$notificationId"
+                    x-data="{ openingNotification: false }"
+                    x-on:click="
+                        if ($event.metaKey || $event.ctrlKey || $event.shiftKey || $event.altKey) return;
+                        $event.preventDefault();
+                        if (openingNotification) return;
+                        openingNotification = true;
+                        const destination = $el.href;
+                        try {
+                            await $wire.markAsRead($el.dataset.notificationId);
+                        } finally {
+                            openingNotification = false;
+                            if (new URL(destination).origin === window.location.origin) {
+                                Livewire.navigate(destination);
+                            } else {
+                                window.location.assign(destination);
+                            }
+                        }
+                    "
                     data-test="activity-item-cta"
                 >
                     {{ $actionLabel }}

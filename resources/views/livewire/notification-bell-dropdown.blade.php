@@ -1,13 +1,7 @@
 <div
     class="relative"
     x-data="{
-        unreadLabel: @js(__('main.notifications_unread_aria', ['count' => ':count'])),
-        defaultLabel: @js(__('messages.notifications')),
-        bellLabel(count) {
-            return count > 0 ? this.unreadLabel.replace(':count', count > 9 ? '9+' : String(count)) : this.defaultLabel;
-        },
         newIds: [],
-        markDelay: false,
         highlightNotificationId(id) {
             if (! id || this.newIds.includes(id)) return;
             this.newIds.push(id);
@@ -30,14 +24,10 @@
                 icon="bell"
                 class="storefront-shell-icon-btn !h-10 !w-10 !p-0 [&>div>svg]:size-5 !text-zinc-700 dark:!text-zinc-300 hover:!bg-zinc-200 dark:hover:!bg-zinc-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-accent)/40 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-900"
                 aria-label="{{ $this->unreadCount > 0 ? __('main.notifications_unread_aria', ['count' => $this->unreadCount > 9 ? '9+' : $this->unreadCount]) : __('messages.notifications') }}"
-                x-bind:aria-label="bellLabel($wire.unreadCount)"
-                x-on:click="
-                    $wire.ensureListLoaded();
-                    if (! markDelay) {
-                        markDelay = true;
-                        setTimeout(() => markDelay = false, 300);
-                    }
-                "
+                :data-unread-label="__('main.notifications_unread_aria', ['count' => ':count'])"
+                :data-default-label="__('messages.notifications')"
+                x-bind:aria-label="$wire.unreadCount > 0 ? $el.dataset.unreadLabel.replace(':count', $wire.unreadCount > 9 ? '9+' : String($wire.unreadCount)) : $el.dataset.defaultLabel"
+                x-on:click="$wire.ensureListLoaded()"
             />
             <span
                 x-cloak
@@ -102,8 +92,26 @@
                                     variant="ghost"
                                     icon="arrow-top-right-on-square"
                                     :href="$url"
-                                    wire:navigate
-                                    wire:click="markAsRead('{{ $notification->id }}')"
+                                    aria-label="{{ $title ?: __('messages.notifications') }}"
+                                    :data-notification-id="$isUnread ? $notification->id : null"
+                                    x-data="{ openingNotification: false }"
+                                    x-on:click="
+                                        if ($event.metaKey || $event.ctrlKey || $event.shiftKey || $event.altKey) return;
+                                        $event.preventDefault();
+                                        if (openingNotification) return;
+                                        openingNotification = true;
+                                        const destination = $el.href;
+                                        try {
+                                            if ($el.dataset.notificationId) await $wire.markAsRead($el.dataset.notificationId);
+                                        } finally {
+                                            openingNotification = false;
+                                            if (new URL(destination).origin === window.location.origin) {
+                                                Livewire.navigate(destination);
+                                            } else {
+                                                window.location.assign(destination);
+                                            }
+                                        }
+                                    "
                                 />
                             @else
                                 <flux:button

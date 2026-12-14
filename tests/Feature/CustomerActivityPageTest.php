@@ -266,3 +266,30 @@ it('exposes unread textual meaning and translated arabic labels', function (): v
         ->assertSee('data-test="activity-item-unread"', false)
         ->assertSee('data-unread="true"', false);
 });
+
+it('does not mark any notice when opening the bell or activity and marks only the chosen event', function (): void {
+    $user = User::factory()->create();
+    $first = seedActivityNotification($user, TopupApprovedNotification::class, ['title' => 'First']);
+    $second = seedActivityNotification($user, TopupApprovedNotification::class, ['title' => 'Second']);
+    $other = seedActivityNotification(User::factory()->create(), TopupApprovedNotification::class);
+
+    Livewire::actingAs($user)->test(\App\Livewire\NotificationBellDropdown::class)
+        ->call('ensureListLoaded')
+        ->assertSet('unreadCount', 2);
+
+    $activity = Livewire::actingAs($user)->test('pages::frontend.activity')
+        ->call('setFilter', 'unread')
+        ->assertSet('unreadCount', 2)
+        ->assertSee('await $wire.markAsRead', false);
+
+    expect($user->unreadNotifications()->count())->toBe(2);
+
+    $activity->call('markAsRead', $other->id)
+        ->call('markAsRead', $first->id)
+        ->assertDontSee('First')
+        ->assertSee('Second');
+
+    expect($first->fresh()->read_at)->not->toBeNull()
+        ->and($second->fresh()->read_at)->toBeNull()
+        ->and($other->fresh()->read_at)->toBeNull();
+});

@@ -188,17 +188,6 @@ new #[Layout('layouts::frontend')] class extends Component
         );
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
-    public function getActionRequiredSummaryProperty(): array
-    {
-        return app(CustomerActivityPresenter::class)->presentMany(
-            $this->activity->actionRequiredSummary,
-            auth()->user(),
-        );
-    }
-
     public function getPaginatorProperty(): LengthAwarePaginator
     {
         $result = $this->activity;
@@ -350,14 +339,6 @@ new #[Layout('layouts::frontend')] class extends Component
             :filter="$this->filter"
             :category="$this->category"
         />
-
-        @if ($this->filter === 'all')
-            <x-activity.action-required-section
-                :items="$this->actionRequiredSummary"
-                :total="$this->activity->actionRequiredTotal"
-                :has-more="$this->activity->hasMoreActionRequired"
-            />
-        @endif
 
         <x-activity.pending-refresh-banner />
 
