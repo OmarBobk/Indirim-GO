@@ -79,6 +79,7 @@ class RefundOrderItem
             }
 
             $wallet = Wallet::query()
+                ->inBillingCurrency()
                 ->where('user_id', $order->user_id)
                 ->lockForUpdate()
                 ->first();

@@ -70,7 +70,7 @@ final class RefundFailedFulfillment
             return ['state' => 'unavailable', 'amount' => null];
         }
 
-        $wallet = Wallet::query()->where('user_id', $order->user_id)->first(['id', 'currency']);
+        $wallet = Wallet::query()->inBillingCurrency()->where('user_id', $order->user_id)->first(['id', 'currency']);
         if ($wallet === null || $wallet->currency !== 'USD' || $order->currency !== 'USD') {
             return ['state' => 'unavailable', 'amount' => null];
         }

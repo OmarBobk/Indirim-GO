@@ -61,6 +61,14 @@ class PayOrderWithWallet
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            // Native TRY settlement is not wired to the checkout and fulfillment lifecycle yet.
+            if ($lockedOrder->currency !== config('billing.currency', 'USD')
+                || $lockedOrder->currency !== $lockedWallet->currency) {
+                throw ValidationException::withMessages([
+                    'wallet' => __('wallet_settlement.wallet_payment_mismatch'),
+                ]);
+            }
+
             $idempotencyKey = 'purchase:order:'.$lockedOrder->id;
             $existingTransaction = WalletTransaction::query()
                 ->where('idempotency_key', $idempotencyKey)
@@ -73,6 +81,16 @@ class PayOrderWithWallet
                     ->where('reference_id', $lockedOrder->id)
                     ->lockForUpdate()
                     ->first();
+            }
+
+            if ($existingTransaction !== null && (
+                (int) $existingTransaction->wallet_id !== (int) $lockedWallet->id
+                || $existingTransaction->type !== WalletTransactionType::Purchase
+                || $existingTransaction->direction !== WalletTransactionDirection::Debit
+            )) {
+                throw ValidationException::withMessages([
+                    'wallet' => __('wallet_settlement.wallet_payment_mismatch'),
+                ]);
             }
 
             if ($existingTransaction !== null && $existingTransaction->status === WalletTransaction::STATUS_POSTED) {

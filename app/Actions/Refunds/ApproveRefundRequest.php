@@ -156,6 +156,7 @@ class ApproveRefundRequest
                 }
 
                 $wallet = Wallet::query()
+                    ->where('currency', $order->currency)
                     ->where('user_id', $order->user_id)
                     ->lockForUpdate()
                     ->first();
@@ -419,6 +420,7 @@ class ApproveRefundRequest
 
         return str_contains($exception->getMessage(), 'idempotency_key');
     }
+
     private function assertWithinPaidAmount(
         WalletTransaction $transaction,
         Wallet $wallet,
@@ -480,5 +482,4 @@ class ApproveRefundRequest
             throw ValidationException::withMessages(['refund' => __('ops_refund.exceeds_paid')]);
         }
     }
-
 }
