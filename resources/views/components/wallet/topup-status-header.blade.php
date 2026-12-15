@@ -28,7 +28,11 @@
                 <p class="mt-1 text-2xl font-semibold tabular-nums" dir="ltr" data-test="topup-entered-try">{{ $detail['entered_try_amount'] }}</p>
             @endif
             <p class="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                {{ __('messages.'.(! empty($detail['entered_try_amount']) && ! empty($detail['money_moved']) ? 'topup_fx_credited' : 'topup_amount_credited_label')) }}
+                @if (($detail['currency'] ?? null) === 'TRY')
+                    {{ __('wallet_settlement.pilot_enter_try') }}
+                @else
+                    {{ __('messages.'.(! empty($detail['entered_try_amount']) && ! empty($detail['money_moved']) ? 'topup_fx_credited' : 'topup_amount_credited_label')) }}
+                @endif
             </p>
             <p class="mt-1 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100" dir="ltr">
                 {{ $detail['amount']['formatted'] ?? '—' }}

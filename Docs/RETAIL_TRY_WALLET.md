@@ -8,7 +8,13 @@ Retail funding credits the exact entered TRY amount, at two decimal places. One 
 
 The internal checkout validates the confirmed TRY price against server-side pricing and the configured rate, posts in TRY, and freezes the exact refund share for each fulfillment. Orders, supplier accounting and commissions retain their USD basis. The public storefront, instant admin refund, payment methods and mobile APIs are not switched. Nonzero checkout fees are deliberately not supported in the first pilot until their policy is explicit.
 
-## Before the web pilot
+## Private web pilot (off by default)
+
+The wallet links to a private web page for one named customer account. The page uses one configured active manual fixed-price product with no player requirements and a dummy payment method. It never instructs a real transfer. The same admin top-up and refund queues process requests; their amounts show the recorded currency. The public storefront/cart, instant operator refund, general wallet balance and mobile app are not switched.
+
+Configuration requires `RETAIL_TRY_PILOT_ENABLED=true` and the three deployment-specific IDs `RETAIL_TRY_PILOT_USER_ID`, `RETAIL_TRY_PILOT_PRODUCT_ID`, and `RETAIL_TRY_PILOT_PAYMENT_METHOD_ID`. Do not set these on a real customer, real payment option or automated supplier product. Verify fixtures and backups before enabling this anywhere outside isolated tests. Turn the flag off (and refresh cached config) to stop new pilot actions without erasing money or ledger history.
+
+## Before broad rollout
 
 1. Eligibility: restrict the first retail pilot to designated customer accounts; use explicit currency selection, not language preference. Validate which payment methods actually accept TRY. No cross-currency transfers, mixed-tender payments or TRY credit facility in this pilot.
 2. Checkout: catalog/supplier amounts and commission accounting remain in their recorded currency. Disclose the exact TRY total before any debit; persist the TRY charge, applicable rate snapshot, and allocation per line in the payment record. Reject stale quotes rather than taking a different amount. Use only the owned TRY wallet, fail on insufficient TRY even when USD is available, and keep payment idempotency currency-aware.

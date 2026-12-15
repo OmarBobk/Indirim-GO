@@ -55,6 +55,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/profile', 'pages::frontend.profile')->name('profile');
     Route::livewire('/profile/edit', 'pages::frontend.profile-edit')->name('profile.edit-information');
     Route::livewire('/wallet', 'pages::frontend.wallet')->name('wallet');
+    Route::livewire('/wallet/try-pilot', \App\Livewire\Wallet\RetailTryPilotPage::class)->name('wallet.try-pilot');
     Route::livewire('/wallet/transactions', 'pages::frontend.wallet-transactions')->name('wallet.transactions.index');
     Route::livewire('/wallet/transactions/{transaction}', 'pages::frontend.wallet-transaction-detail')->name('wallet.transactions.show');
     Route::livewire('/wallet/topups', 'pages::frontend.wallet-topups')->name('wallet.topups.index');
