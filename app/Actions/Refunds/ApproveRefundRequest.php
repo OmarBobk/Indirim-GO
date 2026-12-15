@@ -25,6 +25,7 @@ use App\Services\OperationalIntelligenceService;
 use App\Services\SystemEventService;
 use App\Support\AdminOpsBroadcaster;
 use App\Support\LedgerMoney;
+use App\Support\RetailTryPayment;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -155,11 +156,20 @@ class ApproveRefundRequest
                     ]);
                 }
 
-                $wallet = Wallet::query()
-                    ->where('currency', $order->currency)
-                    ->where('user_id', $order->user_id)
-                    ->lockForUpdate()
-                    ->first();
+                $purchase = RetailTryPayment::postedForOrder($order);
+                $walletQuery = Wallet::query()->where('user_id', $order->user_id);
+                $wallet = ($purchase === null ? $walletQuery->where('currency', $order->currency) : $walletQuery->whereKey($purchase->wallet_id))
+                    ->lockForUpdate()->first();
+
+                if ($purchase !== null && (
+                    $wallet === null
+                    || $transaction->reference_type !== Fulfillment::class
+                    || $fulfillment === null
+                    || (int) data_get($transaction->meta, 'purchase_transaction_id') !== (int) $purchase->id
+                    || ! LedgerMoney::equals((string) $transaction->amount, RetailTryPayment::refundShare($purchase, $fulfillment))
+                )) {
+                    throw ValidationException::withMessages(['refund' => __('messages.refund_not_allowed')]);
+                }
 
                 if ($wallet === null) {
                     $user = User::query()->find($order->user_id);
@@ -177,7 +187,7 @@ class ApproveRefundRequest
                         ->firstOrFail();
                 }
 
-                if ($wallet->currency !== 'USD' || (int) $transaction->wallet_id !== (int) $wallet->id) {
+                if ($wallet->currency !== ($purchase === null ? 'USD' : 'TRY') || (int) $transaction->wallet_id !== (int) $wallet->id) {
                     throw ValidationException::withMessages([
                         'refund' => __('messages.refund_not_allowed'),
                     ]);
@@ -217,7 +227,7 @@ class ApproveRefundRequest
                     return $existingPostedRefund;
                 }
 
-                $this->assertWithinPaidAmount($transaction, $wallet, $order, $orderItem, $fulfillment);
+                $this->assertWithinPaidAmount($transaction, $wallet, $order, $orderItem, $fulfillment, $purchase);
 
                 $idempotencyKey = $fulfillment !== null
                     ? 'refund:fulfillment:'.$fulfillment->id
@@ -228,6 +238,7 @@ class ApproveRefundRequest
                 $transaction->idempotency_key = $idempotencyKey;
                 $transaction->meta = array_merge($transaction->meta ?? [], array_filter([
                     'state' => 'refund_posted',
+                    'currency' => $wallet->currency,
                     'admin_id' => $adminId,
                     'approved_by' => $adminId,
                     'approved_at' => now()->toIso8601String(),
@@ -294,7 +305,7 @@ class ApproveRefundRequest
                         'order_id' => $order->id,
                         'wallet_id' => $wallet->id,
                         'amount' => $transaction->amount,
-                        'currency' => $order->currency,
+                        'currency' => $wallet->currency,
                         'reason' => $approvedReason,
                     ], fn ($value) => $value !== null && $value !== ''))
                     ->log('Refund approved');
@@ -338,7 +349,7 @@ class ApproveRefundRequest
                             'status_from' => $orderStatusFrom->value,
                             'status_to' => OrderStatus::Refunded->value,
                             'amount' => $transaction->amount,
-                            'currency' => $order->currency,
+                            'currency' => $wallet->currency,
                             'transaction_id' => $transaction->id,
                         ], fn ($value) => $value !== null && $value !== ''))
                         ->log('Order refunded');
@@ -427,6 +438,7 @@ class ApproveRefundRequest
         Order $order,
         ?OrderItem $orderItem,
         ?Fulfillment $fulfillment,
+        ?WalletTransaction $purchase = null,
     ): void {
         if ($fulfillment !== null && $orderItem !== null
             && (int) $fulfillment->order_item_id !== (int) $orderItem->id) {
@@ -439,7 +451,7 @@ class ApproveRefundRequest
             ->where('direction', WalletTransactionDirection::Debit)
             ->where('reference_type', Order::class)->where('reference_id', $order->id);
         $recordedPaid = (string) $purchaseDebits->sum('amount');
-        $orderCap = (string) $order->total;
+        $orderCap = $purchase === null ? (string) $order->total : (string) $purchase->amount;
 
         // Some legacy paid orders lack a debit entry. Never exceed the order snapshot,
         // and use the lower amount when an actual recorded debit is available.
@@ -469,11 +481,16 @@ class ApproveRefundRequest
                     ->whereIn('reference_id', Fulfillment::query()->select('id')->where('order_item_id', $orderItem->id))))
                 ->sum('amount');
 
+            $lineCap = $purchase === null
+                ? (string) $orderItem->line_total
+                : ($purchase->settlement_snapshot['lines'][$orderItem->id] ?? LedgerMoney::ZERO);
             $exceedsCap = $exceedsCap
-                || LedgerMoney::compare(LedgerMoney::add((string) $postedForLine, $amount), (string) $orderItem->line_total) > 0;
+                || LedgerMoney::compare(LedgerMoney::add((string) $postedForLine, $amount), $lineCap) > 0;
 
             if ($transaction->reference_type === Fulfillment::class && $fulfillment !== null) {
-                $share = app(RefundOrderItem::class)->refundAmountForFulfillment($orderItem, $fulfillment);
+                $share = $purchase === null
+                    ? app(RefundOrderItem::class)->refundAmountForFulfillment($orderItem, $fulfillment)
+                    : RetailTryPayment::refundShare($purchase, $fulfillment);
                 $exceedsCap = $exceedsCap || LedgerMoney::compare($amount, $share) > 0;
             }
         }

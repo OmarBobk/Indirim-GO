@@ -4,7 +4,11 @@
 
 Retail funding credits the exact entered TRY amount, at two decimal places. One account may have one wallet per currency. Existing storefront, API, wholesale wallet selectors and old conversion from PR #67 retain their current behavior. No existing balance, foreign-exchange remainder, order or ledger posting is converted or erased. The internal TRY funding action is not wired to customer routes; do not activate or use it on live data until the complete flow is ready.
 
-## Phase 2: turn on a complete customer path, not an isolated top-up
+## Phase 2: internal purchase and refund settlement (not activated)
+
+The internal checkout validates the confirmed TRY price against server-side pricing and the configured rate, posts in TRY, and freezes the exact refund share for each fulfillment. Orders, supplier accounting and commissions retain their USD basis. The public storefront, instant admin refund, payment methods and mobile APIs are not switched. Nonzero checkout fees are deliberately not supported in the first pilot until their policy is explicit.
+
+## Before the web pilot
 
 1. Eligibility: restrict the first retail pilot to designated customer accounts; use explicit currency selection, not language preference. Validate which payment methods actually accept TRY. No cross-currency transfers, mixed-tender payments or TRY credit facility in this pilot.
 2. Checkout: catalog/supplier amounts and commission accounting remain in their recorded currency. Disclose the exact TRY total before any debit; persist the TRY charge, applicable rate snapshot, and allocation per line in the payment record. Reject stale quotes rather than taking a different amount. Use only the owned TRY wallet, fail on insufficient TRY even when USD is available, and keep payment idempotency currency-aware.

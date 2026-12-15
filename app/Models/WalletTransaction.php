@@ -45,6 +45,7 @@ class WalletTransaction extends Model
         'idempotency_key',
         'public_ref',
         'posted_at',
+        'settlement_snapshot',
     ];
 
     public const UPDATED_AT = null;
@@ -65,6 +66,7 @@ class WalletTransaction extends Model
         'idempotency_key',
         'public_ref',
         'posted_at',
+        'settlement_snapshot',
         'meta',
     ];
 
@@ -107,6 +109,7 @@ class WalletTransaction extends Model
             'amount' => 'decimal:2',
             'reference_id' => 'integer',
             'meta' => 'array',
+            'settlement_snapshot' => 'array',
             'posted_at' => 'datetime',
         ];
     }

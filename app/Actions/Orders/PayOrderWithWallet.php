@@ -21,6 +21,8 @@ use App\Services\OperationalIntelligenceService;
 use App\Services\SystemEventService;
 use App\Services\WalletSpendPolicy;
 use App\Support\CustomerActivityBroadcaster;
+use App\Support\LedgerMoney;
+use App\Support\RetailTryPayment;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -36,7 +38,20 @@ class PayOrderWithWallet
      */
     public function handle(Order $order, Wallet $wallet, bool $useTransaction = true): Order
     {
-        $operation = function () use ($order, $wallet): Order {
+        return $this->pay($order, $wallet, $useTransaction, null, null);
+    }
+
+    /** Internal retail checkout. Not wired to public or mobile routes. */
+    public function handleRetailTry(Order $order, Wallet $wallet, string $quotedAmount, string $quotedRate): Order
+    {
+        RetailTryPayment::authorize(User::query()->findOrFail($order->user_id));
+
+        return $this->pay($order, $wallet, true, $quotedAmount, $quotedRate);
+    }
+
+    private function pay(Order $order, Wallet $wallet, bool $useTransaction, ?string $quotedAmount, ?string $quotedRate): Order
+    {
+        $operation = function () use ($order, $wallet, $quotedAmount, $quotedRate): Order {
             $lockedOrder = Order::query()
                 ->whereKey($order->id)
                 ->lockForUpdate()
@@ -61,9 +76,9 @@ class PayOrderWithWallet
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            // Native TRY settlement is not wired to the checkout and fulfillment lifecycle yet.
+            $nativeTry = $quotedAmount !== null && $quotedRate !== null;
             if ($lockedOrder->currency !== config('billing.currency', 'USD')
-                || $lockedOrder->currency !== $lockedWallet->currency) {
+                || $lockedWallet->currency !== ($nativeTry ? 'TRY' : $lockedOrder->currency)) {
                 throw ValidationException::withMessages([
                     'wallet' => __('wallet_settlement.wallet_payment_mismatch'),
                 ]);
@@ -108,12 +123,35 @@ class PayOrderWithWallet
                 return $lockedOrder;
             }
 
+            $quote = $nativeTry ? RetailTryPayment::confirmedQuote($lockedOrder, $quotedAmount, $quotedRate) : null;
+            $debit = $quote['amount'] ?? (string) $lockedOrder->total;
+            if ($nativeTry && $existingTransaction !== null) {
+                throw ValidationException::withMessages(['wallet' => __('wallet_settlement.wallet_payment_mismatch')]);
+            }
+
+            if ($nativeTry && LedgerMoney::compare((string) $lockedWallet->balance, $debit) < 0) {
+                throw ValidationException::withMessages([
+                    'wallet' => __('messages.wallet_spend_insufficient', [
+                        'available' => (string) $lockedWallet->balance,
+                        'currency' => 'TRY',
+                    ]),
+                ]);
+            }
+
             try {
-                $this->spendPolicy->assertCanDebit($lockedWallet, (string) $lockedOrder->total);
+                $this->spendPolicy->assertCanDebit($lockedWallet, $debit);
             } catch (WalletSpendDeniedException $exception) {
                 throw ValidationException::withMessages([
                     'wallet' => $exception->getMessage(),
                 ]);
+            }
+
+            // The fulfillment IDs and refund allocations must be frozen before posting.
+            $settlement = null;
+            if ($quote !== null) {
+                $lockedOrder->fill(['status' => OrderStatus::Paid, 'paid_at' => now()])->save();
+                (new CreateFulfillmentsForOrder)->handle($lockedOrder);
+                $settlement = RetailTryPayment::freezeFulfillments($lockedOrder, $quote);
             }
 
             if ($existingTransaction === null) {
@@ -121,8 +159,9 @@ class PayOrderWithWallet
                     'wallet_id' => $lockedWallet->id,
                     'type' => WalletTransactionType::Purchase,
                     'direction' => WalletTransactionDirection::Debit,
-                    'amount' => $lockedOrder->total,
+                    'amount' => $debit,
                     'status' => WalletTransaction::STATUS_POSTED,
+                    'settlement_snapshot' => $settlement,
                     'reference_type' => Order::class,
                     'reference_id' => $lockedOrder->id,
                     'idempotency_key' => $idempotencyKey,
@@ -136,14 +175,16 @@ class PayOrderWithWallet
                 $existingTransaction->save();
             }
 
-            $lockedWallet->decrement('balance', $lockedOrder->total);
+            $lockedWallet->decrement('balance', $debit);
 
-            $lockedOrder->fill([
-                'status' => OrderStatus::Paid,
-                'paid_at' => now(),
-            ])->save();
+            if ($settlement === null) {
+                $lockedOrder->fill([
+                    'status' => OrderStatus::Paid,
+                    'paid_at' => now(),
+                ])->save();
 
-            (new CreateFulfillmentsForOrder)->handle($lockedOrder);
+                (new CreateFulfillmentsForOrder)->handle($lockedOrder);
+            }
 
             $this->logOrderPaid($lockedOrder, $lockedWallet, $existingTransaction);
             $this->queueReferralCommissionAfterCommit($lockedOrder);
@@ -155,7 +196,8 @@ class PayOrderWithWallet
                 $lockedOrder,
                 $orderUser,
                 [
-                    'amount' => (float) $lockedOrder->total,
+                    'amount' => (float) $debit,
+                    'currency' => $lockedWallet->currency,
                     'wallet_id' => $lockedWallet->id,
                     'transaction_id' => $existingTransaction->id,
                 ],
@@ -324,7 +366,7 @@ class PayOrderWithWallet
                 'order_id' => $order->id,
                 'transaction_id' => $transaction->id,
                 'amount' => $transaction->amount,
-                'currency' => $order->currency,
+                'currency' => $wallet->currency,
                 'direction' => WalletTransactionDirection::Debit->value,
             ])
             ->log('Wallet debited');
