@@ -6,7 +6,6 @@ namespace App\Models;
 
 use App\Enums\CreditFacilityStatus;
 use App\Enums\WalletType;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -52,28 +51,14 @@ class Wallet extends Model
         ];
     }
 
-    /** @param Builder<Wallet> $query */
-    public function scopeInBillingCurrency(Builder $query): Builder
-    {
-        return $query->where('currency', config('billing.currency', 'USD'));
-    }
-
     public static function forUser(User $user): self
     {
-        return self::customerForCurrency($user, config('billing.currency', 'USD'));
-    }
-
-    public static function forRetailTry(User $user): self
-    {
-        return self::customerForCurrency($user, 'TRY');
-    }
-
-    private static function customerForCurrency(User $user, string $currency): self
-    {
         return self::query()->firstOrCreate(
-            ['user_id' => $user->id, 'type' => WalletType::Customer, 'currency' => $currency],
+            ['user_id' => $user->id, 'type' => WalletType::Customer],
             [
+                'type' => WalletType::Customer,
                 'balance' => 0,
+                'currency' => config('billing.currency', 'USD'),
                 'credit_enabled' => false,
                 'credit_limit' => 0,
                 'payment_terms_days' => null,

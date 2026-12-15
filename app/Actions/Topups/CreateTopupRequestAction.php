@@ -34,8 +34,7 @@ class CreateTopupRequestAction
 
             $enteredAmount = $attributes['entered_amount'] ?? null;
             $enteredCurrency = $attributes['entered_currency'] ?? null;
-            $fxRate = $attributes['fx_try_per_usd'] ?? null;
-            unset($attributes['entered_amount'], $attributes['entered_currency'], $attributes['fx_try_per_usd']);
+            unset($attributes['entered_amount'], $attributes['entered_currency']);
 
             if (empty($attributes['status'])) {
                 $attributes['status'] = TopupRequestStatus::Pending;
@@ -64,7 +63,6 @@ class CreateTopupRequestAction
                     'payment_method' => $topupRequest->paymentMethod?->name,
                     'note' => $topupRequest->note ?? null,
                     'topup_public_ref' => $topupRequest->public_ref,
-                    'fx_try_per_usd' => $fxRate,
                     'entered_amount' => is_string($enteredAmount) && $enteredAmount !== '' ? $enteredAmount : null,
                     'entered_currency' => is_string($enteredCurrency) && $enteredCurrency !== ''
                         ? strtoupper($enteredCurrency)

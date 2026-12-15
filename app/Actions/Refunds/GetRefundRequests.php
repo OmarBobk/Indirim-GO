@@ -35,7 +35,6 @@ class GetRefundRequests
                 WalletTransaction::STATUS_REJECTED,
             ])
             ->with([
-                'wallet:id,currency',
                 'reference' => function (MorphTo $morphTo): void {
                     $morphTo->morphWith([
                         Fulfillment::class => [

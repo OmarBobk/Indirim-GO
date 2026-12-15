@@ -8,7 +8,6 @@ use App\Enums\CustomerActivityInvalidationReason;
 use App\Enums\CustomerFinancialInvalidationReason;
 use App\Enums\TopupRequestStatus;
 use App\Events\TopupRequestsChanged;
-use App\Models\PaymentMethod;
 use App\Models\TopupProof;
 use App\Models\TopupRequest;
 use App\Models\User;
@@ -19,8 +18,6 @@ use App\Services\NotificationRecipientService;
 use App\Support\CustomerActivityBroadcaster;
 use App\Support\CustomerFinancialBroadcaster;
 use App\Support\LedgerMoney;
-use App\Support\TryTopupConversion;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -41,55 +38,24 @@ class SubmitCustomerTopupRequest
         ?UploadedFile $proofFile = null,
         ?string $inputCurrency = null,
     ): TopupRequest {
-        return $this->submit($user, $enteredAmount, $paymentMethodId, $attachProof, $proofFile, $inputCurrency, false);
-    }
+        return DB::transaction(function () use ($user, $enteredAmount, $paymentMethodId, $attachProof, $proofFile, $inputCurrency): TopupRequest {
+            $wallet = Wallet::query()
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->first();
 
-    /**
-     * Internal retail funding entry point. Keep it off public routes until
-     * the customer can spend and receive refunds in the same currency.
-     */
-    public function handleRetailTry(
-        User $user,
-        string $enteredAmount,
-        int $paymentMethodId,
-        bool $attachProof,
-        ?UploadedFile $proofFile = null,
-    ): TopupRequest {
-        if (! $user->hasRole('customer') || $user->hasAnyRole(['salesperson', 'admin', 'supervisor'])) {
-            throw new AuthorizationException;
-        }
-
-        $enteredAmount = trim($enteredAmount);
-        if (! preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D', $enteredAmount)
-            || bccomp($enteredAmount, '0', 2) !== 1) {
-            throw ValidationException::withMessages(['amount' => __('messages.mobile_api.invalid_topup_amount')]);
-        }
-
-        if (! PaymentMethod::query()->active()->whereKey($paymentMethodId)->exists()) {
-            throw ValidationException::withMessages([
-                'paymentMethodId' => __('messages.mobile_api.payment_method_unavailable'),
-            ]);
-        }
-
-        return $this->submit($user, $enteredAmount, $paymentMethodId, $attachProof, $proofFile, 'TRY', true);
-    }
-
-    private function submit(
-        User $user,
-        string|float|int $enteredAmount,
-        int $paymentMethodId,
-        bool $attachProof,
-        ?UploadedFile $proofFile,
-        ?string $inputCurrency,
-        bool $nativeTry,
-    ): TopupRequest {
-        return DB::transaction(function () use ($user, $enteredAmount, $paymentMethodId, $attachProof, $proofFile, $inputCurrency, $nativeTry): TopupRequest {
-            // Serialize new requests per account, not per currency pocket.
-            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ($wallet === null) {
+                $wallet = Wallet::forUser($user);
+                $wallet = Wallet::query()
+                    ->whereKey($wallet->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+            }
 
             $hasPending = TopupRequest::query()
                 ->where('user_id', $user->id)
                 ->where('status', TopupRequestStatus::Pending)
+                ->lockForUpdate()
                 ->exists();
 
             if ($hasPending) {
@@ -98,10 +64,7 @@ class SubmitCustomerTopupRequest
                 ]);
             }
 
-            $wallet = $nativeTry ? Wallet::forRetailTry($user) : Wallet::forUser($user);
-            $wallet = Wallet::query()->whereKey($wallet->id)->lockForUpdate()->firstOrFail();
-
-            [$requestAmount, $normalizedEntered, $enteredCurrency, $fxRate] = $this->normalizeAmountForWalletCurrency(
+            [$requestAmount, $normalizedEntered, $enteredCurrency] = $this->normalizeAmountForWalletCurrency(
                 $enteredAmount,
                 $user,
                 $wallet,
@@ -117,7 +80,6 @@ class SubmitCustomerTopupRequest
                 'status' => TopupRequestStatus::Pending,
                 'entered_amount' => $normalizedEntered,
                 'entered_currency' => $enteredCurrency,
-                'fx_try_per_usd' => $fxRate,
             ]);
 
             if ($attachProof && $proofFile !== null) {
@@ -192,7 +154,7 @@ class SubmitCustomerTopupRequest
     }
 
     /**
-     * @return array{string, string, string, ?string} Wallet amount, entered amount, entered currency, locked FX rate
+     * @return array{0: string, 1: string, 2: string} Wallet USD amount, entered amount, entered currency
      */
     private function normalizeAmountForWalletCurrency(
         string|float|int $enteredAmount,
@@ -214,25 +176,27 @@ class SubmitCustomerTopupRequest
             && strtoupper((string) $wallet->currency) === 'USD';
 
         if ($shouldConvertTry) {
-            $rate = WebsiteSetting::instance()->usd_try_rate;
-            if ($rate === null || bccomp($rate, '0', 6) !== 1) {
+            $rate = WebsiteSetting::getUsdTryRate();
+
+            if ($rate !== null && $rate > 0) {
+                // Integer cents path avoids float drift for TRY→USD conversion.
+                $tryCents = (int) round((float) bcmul($normalizedEntered, '100', 0));
+                $usdCents = (int) ceil($tryCents / $rate);
+
+                return [
+                    LedgerMoney::normalizePositive(bcdiv((string) $usdCents, '100', 2)),
+                    $normalizedEntered,
+                    'TRY',
+                ];
+            }
+
+            if ($explicit) {
                 throw ValidationException::withMessages([
                     'currency' => __('messages.mobile_api.topup_conversion_unavailable'),
                 ]);
             }
-
-            if (preg_match('/\.\d{2}\d*[1-9]/', trim((string) $enteredAmount)) === 1) {
-                throw ValidationException::withMessages(['amount' => __('messages.topup_fx_minor_units')]);
-            }
-
-            $conversion = TryTopupConversion::settle($normalizedEntered, $rate, $wallet->topup_fx_remainder);
-            if ($conversion['base'] === '0.00') {
-                throw ValidationException::withMessages(['amount' => __('messages.topup_fx_too_small')]);
-            }
-
-            return [LedgerMoney::normalizePositive($conversion['credit']), $normalizedEntered, 'TRY', $rate];
         }
 
-        return [$normalizedEntered, $normalizedEntered, $enteredCurrency, null];
+        return [$normalizedEntered, $normalizedEntered, $enteredCurrency];
     }
 }

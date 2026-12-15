@@ -105,14 +105,8 @@ new #[Layout('layouts::frontend')] class extends Component
 
     public function submitTopup(): void
     {
-        $pendingReference = TopupRequest::query()
-            ->where('user_id', auth()->id())
-            ->where('status', TopupRequestStatus::Pending)
-            ->value('public_ref');
-
-        if ($pendingReference !== null) {
+        if ($this->hasPendingTopup) {
             $this->warning(__('messages.topup_request_pending'));
-            $this->redirect(route('wallet.topups.show', ['topup' => $pendingReference]), navigate: true);
 
             return;
         }
@@ -120,22 +114,15 @@ new #[Layout('layouts::frontend')] class extends Component
         $validated = $this->validate();
 
         try {
-            $topup = app(SubmitCustomerTopupRequest::class)->handle(
+            app(SubmitCustomerTopupRequest::class)->handle(
                 auth()->user(),
-                (string) $validated['topupAmount'],
+                (float) $validated['topupAmount'],
                 (int) $validated['paymentMethodId'],
                 (bool) $validated['attachProof'],
                 $this->attachProof ? $this->proofFile : null,
                 $this->inputCurrency,
             );
         } catch (ValidationException $exception) {
-            if (isset($exception->errors()['amount'])) {
-                throw ValidationException::withMessages(['topupAmount' => $exception->errors()['amount']]);
-            }
-            if (isset($exception->errors()['currency'])) {
-                throw ValidationException::withMessages(['topupAmount' => $exception->errors()['currency']]);
-            }
-
             throw $exception;
         }
 
@@ -150,7 +137,7 @@ new #[Layout('layouts::frontend')] class extends Component
             return;
         }
 
-        $this->redirect(route('wallet.topups.show', ['topup' => $topup->public_ref]), navigate: true);
+        $this->redirect(route('wallet'), navigate: true);
     }
 
     public function render(): View

@@ -9,7 +9,6 @@ use App\Models\Order;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Notifications\PaymentFailedNotification;
-use App\Support\RetailTryPayment;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -22,58 +21,25 @@ class CheckoutFromPayload
      */
     public function handle(User $user, array $items, array $meta = [], bool $useTransaction = true): CheckoutResult
     {
-        return $this->checkout($user, $items, $meta, $useTransaction);
-    }
-
-    /** Internal pilot entry point; do not expose before currency-aware storefront review. */
-    public function handleRetailTry(User $user, array $items, string $amount, string $rate, string $attemptKey): CheckoutResult
-    {
-        RetailTryPayment::authorize($user);
-        if (! preg_match('/^[a-zA-Z0-9_-]{16,128}$/D', $attemptKey)) {
-            throw ValidationException::withMessages(['wallet' => __('wallet_settlement.try_quote_changed')]);
-        }
-
-        return $this->checkout($user, $items, [], true, [
-            'amount' => $amount,
-            'rate' => $rate,
-            'attempt' => hash('sha256', $attemptKey),
-        ]);
-    }
-
-    private function checkout(User $user, array $items, array $meta, bool $useTransaction, ?array $try = null): CheckoutResult
-    {
-        unset($meta['retail_try_checkout']);
-
         if ($items === [] || array_is_list($items) === false) {
             throw ValidationException::withMessages([
                 'items' => 'Cart payload is empty.',
             ]);
         }
 
-        $wallet = $try === null ? Wallet::forUser($user) : Wallet::forRetailTry($user);
+        $wallet = Wallet::forUser($user);
         $cartHash = $this->cartHash($items, $meta);
 
-        $operation = function () use ($user, $wallet, $items, $meta, $cartHash, $try): CheckoutResult {
+        $operation = function () use ($user, $wallet, $items, $meta, $cartHash): CheckoutResult {
             $lockedWallet = Wallet::query()
                 ->whereKey($wallet->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $existingOrder = $try === null
-                ? $this->findReusableOrder($user, $cartHash)
-                : Order::query()->where('user_id', $user->id)
-                    ->where('meta->retail_try_checkout->attempt', $try['attempt'])->first();
-
-            if ($try !== null && $existingOrder !== null && (
-                data_get($existingOrder->meta, 'retail_try_checkout.amount') !== $try['amount']
-                || data_get($existingOrder->meta, 'retail_try_checkout.rate') !== $try['rate']
-                || data_get($existingOrder->meta, 'cart_hash') !== $cartHash
-            )) {
-                throw ValidationException::withMessages(['wallet' => __('wallet_settlement.try_quote_changed')]);
-            }
+            $existingOrder = $this->findReusableOrder($user, $cartHash);
 
             if ($existingOrder !== null) {
-                if ($existingOrder->status === OrderStatus::Paid || $try !== null) {
+                if ($existingOrder->status === OrderStatus::Paid) {
                     return new CheckoutResult($existingOrder, true);
                 }
 
@@ -83,9 +49,6 @@ class CheckoutFromPayload
             }
 
             $metaForCreate = array_merge($meta, ['cart_hash' => $cartHash]);
-            if ($try !== null) {
-                $metaForCreate['retail_try_checkout'] = $try;
-            }
             $referralPayload = $this->referralPayloadFromCookie($user)
                 ?? $this->referralPayloadFromReferredByUser($user);
             if ($referralPayload !== null) {
@@ -99,10 +62,7 @@ class CheckoutFromPayload
                 false
             );
 
-            $pay = app(PayOrderWithWallet::class);
-            $paidOrder = $try === null
-                ? $pay->handle($order, $lockedWallet, false)
-                : $pay->handleRetailTry($order, $lockedWallet, $try['amount'], $try['rate']);
+            $paidOrder = app(PayOrderWithWallet::class)->handle($order, $lockedWallet, false);
 
             return new CheckoutResult($paidOrder, false);
         };
@@ -136,7 +96,6 @@ class CheckoutFromPayload
 
         return Order::query()
             ->where('user_id', $user->id)
-            ->whereNull('meta->retail_try_checkout')
             ->where(function ($query) use ($paidCutoff): void {
                 $query->where('status', OrderStatus::PendingPayment)
                     ->orWhere(function ($query) use ($paidCutoff): void {
