@@ -23,7 +23,6 @@ use App\Services\SystemEventService;
 use App\Support\AdminOpsBroadcaster;
 use App\Support\CustomerActivityBroadcaster;
 use App\Support\LedgerMoney;
-use App\Support\RetailTryPayment;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -79,14 +78,10 @@ class RefundOrderItem
                 return $existing;
             }
 
-            $purchase = RetailTryPayment::postedForOrder($order);
-            $walletQuery = Wallet::query()->where('user_id', $order->user_id);
-            $wallet = ($purchase === null ? $walletQuery->inBillingCurrency() : $walletQuery->whereKey($purchase->wallet_id))
-                ->lockForUpdate()->first();
-
-            if ($purchase !== null && $wallet === null) {
-                throw ValidationException::withMessages(['order_item' => __('messages.refund_not_allowed')]);
-            }
+            $wallet = Wallet::query()
+                ->where('user_id', $order->user_id)
+                ->lockForUpdate()
+                ->first();
 
             if ($wallet === null) {
                 $user = User::query()->find($order->user_id);
@@ -104,9 +99,7 @@ class RefundOrderItem
                     ->firstOrFail();
             }
 
-            $refundAmount = $purchase === null
-                ? $this->refundAmountForFulfillment($lockedItem, $lockedFulfillment)
-                : RetailTryPayment::refundShare($purchase, $lockedFulfillment);
+            $refundAmount = $this->refundAmountForFulfillment($lockedItem, $lockedFulfillment);
 
             if (LedgerMoney::compare($refundAmount, LedgerMoney::ZERO) <= 0) {
                 throw ValidationException::withMessages([
@@ -114,7 +107,7 @@ class RefundOrderItem
                 ]);
             }
 
-            if ($order->currency !== 'USD' || $wallet->currency !== ($purchase === null ? 'USD' : 'TRY')) {
+            if ($wallet->currency !== 'USD' || $order->currency !== 'USD') {
                 throw ValidationException::withMessages([
                     'order_item' => __('messages.refund_not_allowed'),
                 ]);
@@ -137,8 +130,7 @@ class RefundOrderItem
                     'order_item_id' => $lockedItem->id,
                     'fulfillment_id' => $lockedFulfillment->id,
                     'user_id' => $order->user_id,
-                    'currency' => $wallet->currency,
-                    'purchase_transaction_id' => $purchase?->id,
+                    'currency' => 'USD',
                     'note' => $note,
                 ], fn ($value) => $value !== null && $value !== ''),
             ]);
@@ -155,7 +147,7 @@ class RefundOrderItem
                     'fulfillment_id' => $lockedFulfillment->id,
                     'wallet_id' => $wallet->id,
                     'amount' => $transaction->amount,
-                    'currency' => $wallet->currency,
+                    'currency' => 'USD',
                     'note' => $note,
                 ], fn ($value) => $value !== null && $value !== ''))
                 ->log('Refund requested');

@@ -40,8 +40,5 @@ final readonly class CustomerTopupDetailDTO
         public ?FinancialDestinationDTO $ledgerDestination,
         public ?FinancialDestinationDTO $retryDestination,
         public ?FinancialDestinationDTO $proofDestination,
-        public ?string $enteredTryAmount = null,
-        public bool $hasFxRemainder = false,
-        public ?string $releasedFxCarry = null,
     ) {}
 }

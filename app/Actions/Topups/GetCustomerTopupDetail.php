@@ -34,7 +34,7 @@ final class GetCustomerTopupDetail
             ->with([
                 'paymentMethod:id,name,account_text',
                 'proofs:id,topup_request_id',
-                'walletTransaction:id,reference_type,reference_id,status,public_ref,posted_at,amount,created_at,meta',
+                'walletTransaction:id,reference_type,reference_id,status,public_ref,posted_at,amount,created_at',
             ])
             ->first();
 
@@ -182,13 +182,6 @@ final class GetCustomerTopupDetail
                     FinancialDestinationType::TopupProof,
                     ['proof_id' => (string) $proof->id]
                 )
-                : null,
-            enteredTryAmount: $request->currency === 'USD' && ($tx?->meta['entered_currency'] ?? null) === 'TRY'
-                ? ($tx?->meta['entered_amount'] ?? null)
-                : null,
-            hasFxRemainder: $moneyMoved && isset($tx->meta['fx_remainder_after_usd_cent']),
-            releasedFxCarry: $moneyMoved && ($tx->meta['fx_carry_released_usd'] ?? '0.00') !== '0.00'
-                ? $tx->meta['fx_carry_released_usd']
                 : null,
         );
     }

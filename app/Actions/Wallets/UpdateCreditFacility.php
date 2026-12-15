@@ -57,7 +57,6 @@ final class UpdateCreditFacility
             $ipAddress,
         ): Wallet {
             $wallet = Wallet::query()
-                ->inBillingCurrency()
                 ->where('user_id', $targetUser->id)
                 ->where('type', WalletType::Customer)
                 ->lockForUpdate()
