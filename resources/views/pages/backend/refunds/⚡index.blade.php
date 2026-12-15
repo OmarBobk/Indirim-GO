@@ -195,7 +195,11 @@ new class extends Component
                                         </div>
                                     </td>
                                     <td class="px-5 py-4 text-[var(--cf-foreground)]" dir="ltr">
-                                        {{ config('billing.currency_symbol', '$') }}{{ number_format((float) $transaction->amount, 2) }}
+                                        @if ($transaction->wallet?->currency === 'TRY')
+                                            ₺{{ number_format((float) $transaction->amount, 2, ',', '.') }} TRY
+                                        @else
+                                            {{ config('billing.currency_symbol', '$') }}{{ number_format((float) $transaction->amount, 2) }}
+                                        @endif
                                     </td>
                                     <td class="px-5 py-4 text-[var(--cf-muted-foreground)]">
                                         {{ $displayFulfillment?->last_error ?? '—' }}

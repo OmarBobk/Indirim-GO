@@ -31,7 +31,7 @@ final class GetCustomerRefunds
 {
     public function handle(User $user, CustomerRefundFilters $filters): CustomerRefundPageDTO
     {
-        $wallet = Wallet::query()->where('user_id', $user->id)->first();
+        $wallet = Wallet::query()->inBillingCurrency()->where('user_id', $user->id)->first();
 
         if ($wallet === null) {
             return new CustomerRefundPageDTO(

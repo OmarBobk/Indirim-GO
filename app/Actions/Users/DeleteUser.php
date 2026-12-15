@@ -21,6 +21,13 @@ class DeleteUser
         $username = $user->username;
 
         DB::transaction(function () use ($user): void {
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if (Wallet::query()->where('user_id', $user->id)->where('currency', 'TRY')->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'wallet' => __('wallet_settlement.cannot_delete_try_wallet_user'),
+                ]);
+            }
+
             $orderIds = Order::query()->where('user_id', $user->id)->pluck('id');
 
             Fulfillment::query()->whereIn('order_id', $orderIds)->delete();

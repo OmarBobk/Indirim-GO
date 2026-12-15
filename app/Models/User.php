@@ -142,7 +142,9 @@ class User extends Authenticatable implements HasLocalePreference
      */
     public function wallet(): HasOne
     {
-        return $this->hasOne(Wallet::class)->where('type', WalletType::Customer);
+        return $this->hasOne(Wallet::class)
+            ->where('type', WalletType::Customer)
+            ->where('currency', config('billing.currency', 'USD'));
     }
 
     /**

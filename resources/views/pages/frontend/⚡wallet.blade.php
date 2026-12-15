@@ -331,6 +331,11 @@ new #[Layout('layouts::frontend')] class extends Component
         </header>
 
         <x-wallet.financial-centre-nav active="overview" />
+        @if (\App\Support\RetailTryPilot::allows(auth()->user()))
+            <flux:button variant="outline" href="{{ route('wallet.try-pilot') }}" wire:navigate data-test="wallet-try-pilot-link">
+                {{ __('wallet_settlement.pilot_title') }}
+            </flux:button>
+        @endif
         @if (($resumeUrl = \App\Support\PurchaseResumeIntent::resumeUrl()) !== null)
             <flux:callout variant="subtle" icon="arrow-path" data-test="purchase-resume-banner">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -11,7 +11,10 @@ class RefundRequestedNotification extends BaseNotification
 {
     public static function fromRefundTransaction(WalletTransaction $transaction): self
     {
-        $amountDisplay = config('billing.currency_symbol', '$').number_format((float) $transaction->amount, 2);
+        $amount = number_format((float) $transaction->amount, 2);
+        $amountDisplay = data_get($transaction->meta, 'currency') === 'TRY'
+            ? '₺'.$amount
+            : config('billing.currency_symbol', '$').$amount;
         $orderId = (int) data_get($transaction->meta, 'order_id', 0);
 
         return new self(

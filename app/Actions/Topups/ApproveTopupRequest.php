@@ -75,6 +75,10 @@ class ApproveTopupRequest
                 $request->save();
             }
 
+            if ((int) $transaction->wallet_id !== (int) $wallet->id || (int) $wallet->user_id !== (int) $request->user_id) {
+                throw new \RuntimeException('Top-up request and transaction must belong to the same customer wallet.');
+            }
+
             if ($transaction->direction !== WalletTransactionDirection::Credit) {
                 throw new \RuntimeException('Top-up transaction must be credit.');
             }

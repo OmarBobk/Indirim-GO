@@ -8,6 +8,7 @@ use App\Enums\CustomerActivityInvalidationReason;
 use App\Enums\CustomerFinancialInvalidationReason;
 use App\Enums\TopupRequestStatus;
 use App\Events\TopupRequestsChanged;
+use App\Models\PaymentMethod;
 use App\Models\TopupProof;
 use App\Models\TopupRequest;
 use App\Models\User;
@@ -19,6 +20,7 @@ use App\Support\CustomerActivityBroadcaster;
 use App\Support\CustomerFinancialBroadcaster;
 use App\Support\LedgerMoney;
 use App\Support\TryTopupConversion;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -39,24 +41,55 @@ class SubmitCustomerTopupRequest
         ?UploadedFile $proofFile = null,
         ?string $inputCurrency = null,
     ): TopupRequest {
-        return DB::transaction(function () use ($user, $enteredAmount, $paymentMethodId, $attachProof, $proofFile, $inputCurrency): TopupRequest {
-            $wallet = Wallet::query()
-                ->where('user_id', $user->id)
-                ->lockForUpdate()
-                ->first();
+        return $this->submit($user, $enteredAmount, $paymentMethodId, $attachProof, $proofFile, $inputCurrency, false);
+    }
 
-            if ($wallet === null) {
-                $wallet = Wallet::forUser($user);
-                $wallet = Wallet::query()
-                    ->whereKey($wallet->id)
-                    ->lockForUpdate()
-                    ->firstOrFail();
-            }
+    /**
+     * Internal retail funding entry point. Keep it off public routes until
+     * the customer can spend and receive refunds in the same currency.
+     */
+    public function handleRetailTry(
+        User $user,
+        string $enteredAmount,
+        int $paymentMethodId,
+        bool $attachProof,
+        ?UploadedFile $proofFile = null,
+    ): TopupRequest {
+        if (! $user->hasRole('customer') || $user->hasAnyRole(['salesperson', 'admin', 'supervisor'])) {
+            throw new AuthorizationException;
+        }
+
+        $enteredAmount = trim($enteredAmount);
+        if (! preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D', $enteredAmount)
+            || bccomp($enteredAmount, '0', 2) !== 1) {
+            throw ValidationException::withMessages(['amount' => __('messages.mobile_api.invalid_topup_amount')]);
+        }
+
+        if (! PaymentMethod::query()->active()->whereKey($paymentMethodId)->exists()) {
+            throw ValidationException::withMessages([
+                'paymentMethodId' => __('messages.mobile_api.payment_method_unavailable'),
+            ]);
+        }
+
+        return $this->submit($user, $enteredAmount, $paymentMethodId, $attachProof, $proofFile, 'TRY', true);
+    }
+
+    private function submit(
+        User $user,
+        string|float|int $enteredAmount,
+        int $paymentMethodId,
+        bool $attachProof,
+        ?UploadedFile $proofFile,
+        ?string $inputCurrency,
+        bool $nativeTry,
+    ): TopupRequest {
+        return DB::transaction(function () use ($user, $enteredAmount, $paymentMethodId, $attachProof, $proofFile, $inputCurrency, $nativeTry): TopupRequest {
+            // Serialize new requests per account, not per currency pocket.
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
             $hasPending = TopupRequest::query()
                 ->where('user_id', $user->id)
                 ->where('status', TopupRequestStatus::Pending)
-                ->lockForUpdate()
                 ->exists();
 
             if ($hasPending) {
@@ -64,6 +97,9 @@ class SubmitCustomerTopupRequest
                     'topupAmount' => __('messages.topup_request_pending'),
                 ]);
             }
+
+            $wallet = $nativeTry ? Wallet::forRetailTry($user) : Wallet::forUser($user);
+            $wallet = Wallet::query()->whereKey($wallet->id)->lockForUpdate()->firstOrFail();
 
             [$requestAmount, $normalizedEntered, $enteredCurrency, $fxRate] = $this->normalizeAmountForWalletCurrency(
                 $enteredAmount,
