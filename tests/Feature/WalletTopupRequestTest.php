@@ -226,7 +226,7 @@ test('try-preferred customer topup input is converted to usd wallet amount', fun
     $component->assertRedirect(route('wallet.topups.show', ['topup' => $topupRequest->public_ref]));
 });
 
-test('try-preferred topup conversion rounds up to avoid under-crediting', function () {
+test('try-preferred topup saves a locked quote without rounding up', function () {
     WebsiteSetting::instance()->update([
         'prices_visible' => true,
         'usd_try_rate' => 39.9995,
@@ -246,7 +246,8 @@ test('try-preferred topup conversion rounds up to avoid under-crediting', functi
 
     $topupRequest = TopupRequest::query()->first();
     expect($topupRequest)->not->toBeNull();
-    expect((float) $topupRequest->amount)->toBe(250.01);
+    expect($topupRequest->amount)->toBe('250.00');
+    expect($topupRequest->walletTransaction->meta['fx_try_per_usd'])->toBe('39.999500');
     expect($topupRequest->currency)->toBe('USD');
     $component->assertRedirect(route('wallet.topups.show', ['topup' => $topupRequest->public_ref]));
 });

@@ -23,12 +23,22 @@
             @endif
         </div>
         <div class="text-start sm:text-end">
+            @if (! empty($detail['entered_try_amount']))
+                <p class="text-xs font-medium text-zinc-500 dark:text-zinc-400">{{ __('messages.topup_fx_entered') }}</p>
+                <p class="mt-1 text-2xl font-semibold tabular-nums" dir="ltr" data-test="topup-entered-try">{{ $detail['entered_try_amount'] }}</p>
+            @endif
             <p class="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                {{ __('messages.topup_amount_credited_label') }}
+                {{ __('messages.'.(! empty($detail['entered_try_amount']) && ! empty($detail['money_moved']) ? 'topup_fx_credited' : 'topup_amount_credited_label')) }}
             </p>
             <p class="mt-1 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100" dir="ltr">
                 {{ $detail['amount']['formatted'] ?? '—' }}
             </p>
+            @if (! empty($detail['released_fx_carry']))
+                <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.topup_fx_carry_used', ['amount' => $detail['released_fx_carry']]) }}</p>
+            @endif
+            @if (! empty($detail['has_fx_remainder']))
+                <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ __('messages.topup_fx_remaining') }}</p>
+            @endif
             <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 {{ __('messages.topup_money_moved_label') }}:
                 {{ ! empty($detail['money_moved']) ? __('messages.yes') : __('messages.no') }}

@@ -82,7 +82,15 @@ new class extends Component
             return;
         }
 
-        app(ApproveTopupRequest::class)->handle(auth()->user(), $topupRequest);
+        try {
+            app(ApproveTopupRequest::class)->handle(auth()->user(), $topupRequest);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->noticeVariant = 'danger';
+            $this->noticeMessage = $exception->getMessage();
+            $this->error($this->noticeMessage);
+
+            return;
+        }
 
         $this->noticeVariant = 'success';
         $this->noticeMessage = __('messages.topup_approved');
@@ -252,7 +260,23 @@ new class extends Component
                                         </div>
                                     </td>
                                     <td class="px-5 py-4 text-zinc-700 dark:text-zinc-200">
-                                        {{ $topupRequest->amount }} {{ $topupRequest->currency }}
+                                        @php
+                                            $meta = $topupRequest->walletTransaction?->meta ?? [];
+                                            $enteredTry = ($meta['entered_currency'] ?? null) === 'TRY' && $topupRequest->currency === 'USD'
+                                                ? ($meta['entered_amount'] ?? null)
+                                                : null;
+                                        @endphp
+                                        @if ($enteredTry !== null)
+                                            <div class="font-semibold" data-test="admin-topup-entered-try">
+                                                {{ __('messages.topup_fx_entered') }} <bdi>{{ $enteredTry }} TRY</bdi>
+                                            </div>
+                                            <div class="text-xs text-zinc-500 dark:text-zinc-400">
+                                                {{ __('messages.'.($topupRequest->status === TopupRequestStatus::Approved ? 'topup_fx_credited' : 'topup_amount_credited_label')) }}
+                                                <bdi>{{ $topupRequest->amount }} {{ $topupRequest->currency }}</bdi>
+                                            </div>
+                                        @else
+                                            <bdi>{{ $topupRequest->amount }} {{ $topupRequest->currency }}</bdi>
+                                        @endif
                                     </td>
                                     <td class="px-5 py-4 text-zinc-600 dark:text-zinc-300">
                                         {{ $topupRequest->paymentMethod?->name ?? '—' }}

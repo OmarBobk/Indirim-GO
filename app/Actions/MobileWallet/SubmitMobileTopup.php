@@ -194,6 +194,14 @@ final class SubmitMobileTopup
     {
         $errors = $exception->errors();
 
+        if (isset($errors['amount'])) {
+            throw new MobileApiException(
+                'messages.mobile_api.invalid_topup_amount',
+                'invalid_topup_amount',
+                422,
+            );
+        }
+
         if (isset($errors['topupAmount'])) {
             throw new MobileApiException(
                 'messages.mobile_api.topup_request_pending',
