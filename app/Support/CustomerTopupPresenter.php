@@ -71,10 +71,19 @@ final class CustomerTopupPresenter
             'can_retry' => $detail->canRetry,
             'amount' => [
                 'raw' => $detail->amount,
-                'formatted' => $pricesVisible ? $money->format($detail->amount, $detail->currency, 2) : '—',
+                'formatted' => ! $pricesVisible ? '—' : ($detail->enteredTryAmount !== null
+                    ? $money->formatRecordedUnitRate($detail->amount, $detail->currency)
+                    : $money->format($detail->amount, $detail->currency, 2)),
                 'dir' => 'ltr',
                 'visible' => $pricesVisible,
             ],
+            'entered_try_amount' => $pricesVisible && $detail->enteredTryAmount !== null
+                ? $money->format($detail->enteredTryAmount, 'TRY', 2)
+                : null,
+            'released_fx_carry' => $pricesVisible && $detail->releasedFxCarry !== null
+                ? $money->formatRecordedUnitRate($detail->releasedFxCarry, $detail->currency)
+                : null,
+            'has_fx_remainder' => $pricesVisible && $detail->hasFxRemainder,
             'currency' => $detail->currency,
             'payment_method_name' => $detail->paymentMethodName ?? __('messages.topup_payment_method_unknown'),
             'payment_instructions' => $detail->paymentInstructionsPlain,

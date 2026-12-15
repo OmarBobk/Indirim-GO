@@ -18,6 +18,7 @@ use App\Services\NotificationRecipientService;
 use App\Support\CustomerActivityBroadcaster;
 use App\Support\CustomerFinancialBroadcaster;
 use App\Support\LedgerMoney;
+use App\Support\TryTopupConversion;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -64,7 +65,7 @@ class SubmitCustomerTopupRequest
                 ]);
             }
 
-            [$requestAmount, $normalizedEntered, $enteredCurrency] = $this->normalizeAmountForWalletCurrency(
+            [$requestAmount, $normalizedEntered, $enteredCurrency, $fxRate] = $this->normalizeAmountForWalletCurrency(
                 $enteredAmount,
                 $user,
                 $wallet,
@@ -80,6 +81,7 @@ class SubmitCustomerTopupRequest
                 'status' => TopupRequestStatus::Pending,
                 'entered_amount' => $normalizedEntered,
                 'entered_currency' => $enteredCurrency,
+                'fx_try_per_usd' => $fxRate,
             ]);
 
             if ($attachProof && $proofFile !== null) {
@@ -154,7 +156,7 @@ class SubmitCustomerTopupRequest
     }
 
     /**
-     * @return array{0: string, 1: string, 2: string} Wallet USD amount, entered amount, entered currency
+     * @return array{string, string, string, ?string} Wallet amount, entered amount, entered currency, locked FX rate
      */
     private function normalizeAmountForWalletCurrency(
         string|float|int $enteredAmount,
@@ -176,27 +178,25 @@ class SubmitCustomerTopupRequest
             && strtoupper((string) $wallet->currency) === 'USD';
 
         if ($shouldConvertTry) {
-            $rate = WebsiteSetting::getUsdTryRate();
-
-            if ($rate !== null && $rate > 0) {
-                // Integer cents path avoids float drift for TRY→USD conversion.
-                $tryCents = (int) round((float) bcmul($normalizedEntered, '100', 0));
-                $usdCents = (int) ceil($tryCents / $rate);
-
-                return [
-                    LedgerMoney::normalizePositive(bcdiv((string) $usdCents, '100', 2)),
-                    $normalizedEntered,
-                    'TRY',
-                ];
-            }
-
-            if ($explicit) {
+            $rate = WebsiteSetting::instance()->usd_try_rate;
+            if ($rate === null || bccomp($rate, '0', 6) !== 1) {
                 throw ValidationException::withMessages([
                     'currency' => __('messages.mobile_api.topup_conversion_unavailable'),
                 ]);
             }
+
+            if (preg_match('/\.\d{2}\d*[1-9]/', trim((string) $enteredAmount)) === 1) {
+                throw ValidationException::withMessages(['amount' => __('messages.topup_fx_minor_units')]);
+            }
+
+            $conversion = TryTopupConversion::settle($normalizedEntered, $rate, $wallet->topup_fx_remainder);
+            if ($conversion['base'] === '0.00') {
+                throw ValidationException::withMessages(['amount' => __('messages.topup_fx_too_small')]);
+            }
+
+            return [LedgerMoney::normalizePositive($conversion['credit']), $normalizedEntered, 'TRY', $rate];
         }
 
-        return [$normalizedEntered, $normalizedEntered, $enteredCurrency];
+        return [$normalizedEntered, $normalizedEntered, $enteredCurrency, null];
     }
 }

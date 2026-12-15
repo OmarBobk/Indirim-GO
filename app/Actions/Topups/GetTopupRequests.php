@@ -25,7 +25,7 @@ class GetTopupRequests
                 'approved_by',
                 'approved_at',
             ])
-            ->with(['user:id,name,email', 'paymentMethod:id,name', 'proofs'])
+            ->with(['user:id,name,email', 'paymentMethod:id,name', 'proofs', 'walletTransaction:id,reference_type,reference_id,meta'])
             ->latest('created_at');
 
         if ($statusFilter !== 'all') {
